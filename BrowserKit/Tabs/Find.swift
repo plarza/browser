@@ -23,16 +23,19 @@ extension Tab {
             found = Found(matches: 0)
             return
         }
-        finder.tab = self
-        webView.perform(NSSelectorFromString("_setFindDelegate:"), with: finder)
-        let find = NSSelectorFromString("_findString:options:maxCount:")
+        typealias Delegate = @convention(c) (AnyObject, Selector, AnyObject) -> Void
         typealias Find = @convention(c) (AnyObject, Selector, NSString, UInt, UInt) -> Void
-        let options = Tab.options | (backwards ? Tab.backwards : 0)
-        unsafeBitCast(webView.method(for: find), to: Find.self)(webView, find, text as NSString, options, 1000)
+        guard let (delegate, setDelegate) = webView.privateMethod("_setFindDelegate:", as: Delegate.self),
+              let (find, name) = webView.privateMethod("_findString:options:maxCount:", as: Find.self)
+        else { return }
+        finder.tab = self
+        delegate(webView, setDelegate, finder)
+        find(webView, name, text as NSString, Tab.options | (backwards ? Tab.backwards : 0), 1000)
     }
 
     public func hideFind() {
-        webView.perform(NSSelectorFromString("_hideFindUI"))
+        typealias Hide = @convention(c) (AnyObject, Selector) -> Void
+        if let (hide, name) = webView.privateMethod("_hideFindUI", as: Hide.self) { hide(webView, name) }
         found = nil
     }
 }

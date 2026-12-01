@@ -39,7 +39,11 @@ public enum Engine {
     /// A `WKProcessPool`, made through its private configuration (the only
     /// way to set a time zone) and so held as the object it is.
     static let processPool: NSObject = {
-        let type = NSClassFromString("_WKProcessPoolConfiguration") as! NSObject.Type
+        typealias Initialize = @convention(c) (AnyObject, Selector, AnyObject) -> Unmanaged<NSObject>
+        guard let type = NSClassFromString("_WKProcessPoolConfiguration") as? NSObject.Type,
+              let pool = (NSClassFromString("WKProcessPool") as AnyObject?)?.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue() as? NSObject,
+              let (initialize, name) = pool.privateMethod("_initWithConfiguration:", as: Initialize.self)
+        else { return WKProcessPool() }
         let configuration = type.init()
         configuration.setValue("UTC", forKey: "timeZoneOverride")
         // A web process started ahead of time, as Safari keeps one, so a load
@@ -47,10 +51,7 @@ public enum Engine {
         if configuration.responds(to: NSSelectorFromString("setPrewarmsProcessesAutomatically:")) {
             configuration.setValue(true, forKey: "prewarmsProcessesAutomatically")
         }
-        let pool = (NSClassFromString("WKProcessPool")! as AnyObject).perform(NSSelectorFromString("alloc"))!.takeUnretainedValue()
-        let initialize = NSSelectorFromString("_initWithConfiguration:")
-        typealias Initialize = @convention(c) (AnyObject, Selector, AnyObject) -> Unmanaged<NSObject>
-        return unsafeBitCast(pool.method(for: initialize), to: Initialize.self)(pool, initialize, configuration).takeRetainedValue()
+        return initialize(pool, name, configuration).takeRetainedValue()
     }()
 
     /// For Browser's own requests (filter lists, icons, userscript updates):
@@ -109,9 +110,9 @@ public enum Engine {
         let baseline: UInt = 1 << 0
         let fingerprinting: UInt = 1 << 6
         let linkDecoration: UInt = 1 << 8
-        let set = NSSelectorFromString("_setNetworkConnectionIntegrityPolicy:")
         typealias Set = @convention(c) (AnyObject, Selector, UInt) -> Void
-        unsafeBitCast(preferences.method(for: set), to: Set.self)(preferences, set, baseline | fingerprinting | linkDecoration)
+        guard let (set, name) = preferences.privateMethod("_setNetworkConnectionIntegrityPolicy:", as: Set.self) else { return }
+        set(preferences, name, baseline | fingerprinting | linkDecoration)
     }
 }
 

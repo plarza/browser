@@ -262,10 +262,9 @@ extension Tab {
     /// Asks WebKit to say when a page first draws something (see
     /// `renderingProgressDidChange`).
     static func observeFirstDraw(_ webView: WKWebView) {
-        let set = NSSelectorFromString("_setObservedRenderingProgressEvents:")
-        guard webView.responds(to: set) else { return }
         typealias Set = @convention(c) (AnyObject, Selector, UInt) -> Void
-        unsafeBitCast(webView.method(for: set), to: Set.self)(webView, set, firstVisuallyNonEmptyLayout)
+        guard let (set, name) = webView.privateMethod("_setObservedRenderingProgressEvents:", as: Set.self) else { return }
+        set(webView, name, firstVisuallyNonEmptyLayout)
     }
 }
 
