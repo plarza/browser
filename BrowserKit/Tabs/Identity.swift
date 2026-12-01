@@ -33,18 +33,23 @@ public final class Identity {
     }
 
     private static var jars: [String: Identity] = [:]
+    /// Every jar on disk opened since launch, which `removeOrphans` never takes.
+    private static var opened: Set<UUID> = []
 
     /// The same object for every tab on that domain, so they share one
     /// network session as well as one jar.
     public static func whitelisted(_ domain: String) -> Identity {
         if let jar = jars[domain] { return jar }
-        let jar = Identity(kind: .whitelisted(domain), store: WKWebsiteDataStore(forIdentifier: Whitelist.storeID(for: domain)))
+        let id = Whitelist.storeID(for: domain)
+        let jar = Identity(kind: .whitelisted(domain), store: WKWebsiteDataStore(forIdentifier: id))
         jars[domain] = jar
+        opened.insert(id)
         return jar
     }
 
     public static func kept(_ id: UUID = UUID()) -> Identity {
-        Identity(kind: .kept(id), store: WKWebsiteDataStore(forIdentifier: id))
+        opened.insert(id)
+        return Identity(kind: .kept(id), store: WKWebsiteDataStore(forIdentifier: id))
     }
 
     /// The jar on disk, for a Persist tab's identity.
@@ -71,9 +76,11 @@ public final class Identity {
     /// Jars on disk that nothing refers to any more (a Persist tab that was
     /// open when Browser stopped without saving, say) are deleted.
     static func removeOrphans(keeping kept: Set<UUID>) async {
-        var keep = kept.union(Preferences.shared.settings.whitelist.map(Whitelist.storeID(for:)))
-        keep.formUnion(Extensions.storeIDs)
-        for id in await WKWebsiteDataStore.allDataStoreIdentifiers where !keep.contains(id) {
+        let all = await WKWebsiteDataStore.allDataStoreIdentifiers
+        // What to keep is read after that wait: a jar opened meanwhile (⌘I in the first moments
+        // after launch, a domain whitelisted) would otherwise be deleted under its tab.
+        let keep = kept.union(opened).union(Preferences.shared.settings.whitelist.map(Whitelist.storeID(for:))).union(Extensions.storeIDs)
+        for id in all where !keep.contains(id) {
             try? await WKWebsiteDataStore.remove(forIdentifier: id)
         }
     }
