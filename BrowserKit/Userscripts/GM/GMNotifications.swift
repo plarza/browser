@@ -3,7 +3,6 @@ import UserNotifications
 
 /// GM_notification, as the system's notifications. Browser asks permission
 /// for them the first time a script sends one.
-@MainActor
 final class GMNotifications: NSObject {
     /// A notification on screen, and the copy of the script that sent it.
     private struct Shown {

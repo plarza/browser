@@ -63,7 +63,6 @@ struct CodeEditor: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: CodeEditor
         /// The colours catch up a moment after the typing stops.
@@ -83,7 +82,6 @@ struct CodeEditor: NSViewRepresentable {
 }
 
 /// JavaScript's colours, in one pass so a `//` in a string stays a string.
-@MainActor
 enum Highlighter {
     static let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
     private static let pattern = try! NSRegularExpression(pattern: #"""

@@ -99,7 +99,7 @@ public struct SearchEngine: Identifiable, Equatable, Sendable {
 }
 
 /// The settings in use, saved as they change.
-@MainActor @Observable
+@Observable
 public final class Preferences {
     public static let shared = Preferences()
 
@@ -139,7 +139,6 @@ public final class Preferences {
 
 /// The domains whose jar survives. Each gets a data store of its own on
 /// disk, so a site stays logged in across tabs and relaunches.
-@MainActor
 public enum Whitelist {
     /// Hosts only, lowercased, each once, in the order given.
     public nonisolated static func normalise(_ domains: [String]) -> [String] {

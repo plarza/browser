@@ -2,7 +2,6 @@ import WebKit
 
 /// GM_download, through Browser's own downloads: the save panel, the
 /// sidebar and about://downloads, like any other.
-@MainActor
 final class GMDownloads {
     /// The downloads under way, each by the id its script gave it.
     private var downloads: [String: WKDownload] = [:]

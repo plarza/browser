@@ -2,7 +2,6 @@ import WebKit
 
 /// The icons a page offers: its own `<link rel=icon>`, read from WebKit's
 /// client world, which the page can't see or detect.
-@MainActor
 enum IconLinks {
     private static let script = """
     [...document.querySelectorAll('link[rel~="icon" i], link[rel="apple-touch-icon" i], link[rel="shortcut icon" i]')]

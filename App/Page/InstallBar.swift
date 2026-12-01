@@ -2,7 +2,6 @@ import AppKit
 
 /// Over a .user.js file the tab shows as text: the script's name, where it
 /// runs, and Install.
-@MainActor
 final class InstallBar: NSView {
     static let height: CGFloat = 52
     let button = NSButton(title: "Install", target: nil, action: nil)

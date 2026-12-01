@@ -1,4 +1,4 @@
-extension ScriptletLibrary {
+nonisolated extension ScriptletLibrary {
     /// The `json-edit` family's queries, uBlock Origin's JSONPath: parsed
     /// once, then run over each object that passes.
     static let editing = #"""

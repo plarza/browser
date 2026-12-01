@@ -15,7 +15,7 @@ import WebKit
 ///
 /// Turning one on is a trade the person makes: content scripts can change
 /// a page in ways the page can see.
-@MainActor @Observable
+@Observable
 public final class Extensions: NSObject {
     public static let shared = Extensions()
 
@@ -195,7 +195,6 @@ public final class Extensions: NSObject {
 }
 
 /// Browser has one window; extensions see it as this.
-@MainActor
 final class ExtensionWindow: NSObject, WKWebExtensionWindow {
     static let shared = ExtensionWindow()
     private var browser: Browser? { Extensions.shared.browser }

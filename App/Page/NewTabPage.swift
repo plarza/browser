@@ -7,7 +7,6 @@ import CoreImage
 /// it spans the window, and the sidebar's part of it is glass: the picture
 /// blurred and tinted with the sidebar's own colour (white, or black in dark
 /// mode), by Settings' amounts.
-@MainActor
 final class NewTabPage: NSView {
     private let picture = CALayer()
     private let frost = NSVisualEffectView()

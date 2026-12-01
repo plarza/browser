@@ -5,7 +5,6 @@ import BrowserKit
 /// row style, newest at the top; each row's background fills as it
 /// downloads. Clicking a finished one shows it in Finder and takes it off;
 /// it goes by itself after a minute.
-@MainActor
 final class DownloadRows: NSView {
     /// No more than this many at once; the rest are on about://downloads.
     static let limit = 3
@@ -43,7 +42,6 @@ final class DownloadRows: NSView {
 
 /// One download, drawn like a tab: its total size on the right, an x to
 /// cancel while hovering, and a minus to take it off once it's done.
-@MainActor
 final class DownloadRow: NSView {
     let item: Downloads.Item
     private let onShowAll: () -> Void

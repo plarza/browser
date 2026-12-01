@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Short messages ("No search engine set. Add one in Settings.") that drop
 /// in as a glass capsule along the top and go by themselves.
-@MainActor @Observable
+@Observable
 final class Messages {
     struct Message: Equatable {
         let id = UUID()

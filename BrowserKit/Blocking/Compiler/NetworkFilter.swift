@@ -3,7 +3,7 @@ import Foundation
 /// A network filter (`||ads.example.com^$third-party`, `@@||example.com^$document`)
 /// as the WebKit rule that enforces it. What WebKit can't enforce as
 /// written, such as a regex or a redirect, has no rule.
-enum NetworkFilter {
+nonisolated enum NetworkFilter {
     static func rule(for line: String) -> ContentRule? {
         var pattern = line
         let isException = pattern.hasPrefix("@@")
@@ -95,7 +95,7 @@ enum NetworkFilter {
 }
 
 /// What follows a network filter's `$`.
-private struct Options {
+nonisolated private struct Options {
     var loadType: ContentRule.LoadType?
     var ifDomain: [String]?
     var unlessDomain: [String]?

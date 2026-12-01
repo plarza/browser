@@ -6,11 +6,11 @@ import WebKit
 /// keeps the quarantine flag macOS puts on it (LSFileQuarantineEnabled).
 /// about://downloads lists them: the file's name, where it went and the
 /// site it came from, until Clear.
-@MainActor @Observable
+@Observable
 public final class Downloads: NSObject, WKDownloadDelegate {
     public static let shared = Downloads()
 
-    @MainActor @Observable
+    @Observable
     public final class Item: Identifiable {
         public enum State: String, Codable, Sendable { case active, finished, failed, cancelled }
 

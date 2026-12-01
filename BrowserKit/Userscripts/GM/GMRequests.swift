@@ -3,7 +3,6 @@ import WebKit
 
 /// GM_xmlhttpRequest. The request goes from the app, so it isn't held to
 /// CORS, with Safari's user agent and the tab's own cookies.
-@MainActor
 final class GMRequests {
     /// The requests under way, each by the id its script gave it, as the
     /// way to cancel it.

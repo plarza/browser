@@ -3,7 +3,6 @@ import UIKit
 /// Opening the grid: the page shrinks into its card, the grid fades up
 /// behind it, and the bar sinks and fades. Coming back, it grows out of
 /// the card. Dragging the address bar up does it under the finger.
-@MainActor
 final class GridOpening {
     /// How far up the finger goes to take the page all the way into its card.
     private static let pull: CGFloat = 320

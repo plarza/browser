@@ -2,7 +2,6 @@ import Foundation
 
 /// What the scripts stored with GM_setValue: every script's values in
 /// memory, each as JSON, and written to disk as they change.
-@MainActor
 final class UserscriptValues {
     private var stored: [String: [String: String]] = [:]
     private var pendingWrites: [String: Task<Void, Never>] = [:]

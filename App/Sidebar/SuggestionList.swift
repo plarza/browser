@@ -3,7 +3,6 @@ import BrowserKit
 
 /// The pages under the address field as you type: icon, title, address.
 /// ↑ and ↓ move through them, Return or a click opens one.
-@MainActor
 final class SuggestionList: NSView {
     var onPick: (History.Visit) -> Void = { _ in }
     private(set) var visits: [History.Visit] = []
@@ -87,7 +86,6 @@ final class SuggestionList: NSView {
 
 /// One line, the size of a tab: the icon, the page's title, then its
 /// address in grey.
-@MainActor
 final class SuggestionRow: NSView {
     var onHover: () -> Void = {}
     var onClick: () -> Void = {}

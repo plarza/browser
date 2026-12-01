@@ -14,7 +14,6 @@ import BrowserKit
 /// The cases are in Tests/Cases, by area; what they share is here (the
 /// run, the checks), in Events.swift (keys and the mouse) and in Pages.swift
 /// (loading pages and running script in them).
-@MainActor
 final class SelfTest {
     /// One thing a person would do, checked from a clean window.
     struct Case {

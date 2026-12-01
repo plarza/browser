@@ -5,7 +5,6 @@ import UIKit
 #endif
 
 /// Browser's configuration of the system WebKit on macOS and iOS.
-@MainActor
 public enum Engine {
     #if os(macOS)
     /// Safari's own, for the macOS this runs on: the largest crowd a WebKit
@@ -38,12 +37,12 @@ public enum Engine {
     /// UTC in pages and workers; JavaScriptCore keeps its default JIT policy.
     /// A `WKProcessPool`, made through its private configuration (the only
     /// way to set a time zone) and so held as the object it is.
-    static let processPool: NSObject = {
+    static let processPool: NSObject? = {
         typealias Initialize = @convention(c) (AnyObject, Selector, AnyObject) -> Unmanaged<NSObject>
         guard let type = NSClassFromString("_WKProcessPoolConfiguration") as? NSObject.Type,
               let pool = (NSClassFromString("WKProcessPool") as AnyObject?)?.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue() as? NSObject,
               let (initialize, name) = pool.privateMethod("_initWithConfiguration:", as: Initialize.self)
-        else { return WKProcessPool() }
+        else { return nil }
         let configuration = type.init()
         configuration.setValue("UTC", forKey: "timeZoneOverride")
         // A web process started ahead of time, as Safari keeps one, so a load
@@ -76,7 +75,7 @@ public enum Engine {
     static func configuration(for identity: Identity) -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = identity.store
-        configuration.setValue(processPool, forKey: "processPool")
+        if let processPool { configuration.setValue(processPool, forKey: "processPool") }
         configuration.userContentController = Blocker.shared.contentController()
         AuxiliaryClicks.install(in: configuration.userContentController)
         configuration.webExtensionController = Extensions.shared.controller

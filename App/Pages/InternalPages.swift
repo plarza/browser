@@ -3,7 +3,6 @@ import SwiftUI
 
 /// Browser's own pages, as native views in the tab: about://settings,
 /// about://history, about://downloads, about://userscripts and about://help.
-@MainActor
 enum InternalPages {
     static func view(_ page: InternalPage, browser: Browser) -> AnyView {
         switch page {

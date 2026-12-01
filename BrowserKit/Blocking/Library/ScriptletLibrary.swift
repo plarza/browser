@@ -4,7 +4,7 @@ import Foundation
 /// with its behaviour, written as JavaScript that runs in the page's own
 /// world. The JavaScript is held in sections, one to a file beside this
 /// one, and put together here into the one script a web view is given.
-enum ScriptletLibrary {
+nonisolated enum ScriptletLibrary {
     /// The script for a web view whose frames are on `hosts`, each with the
     /// calls it runs (as JSON: `["json-prune","adPlacements"]`). Every
     /// frame gets the script; a frame on a host it doesn't name runs none

@@ -5,7 +5,7 @@ import Foundation
 /// bang works with or without a search engine set. `%s` is where the words
 /// go; a bang on its own goes to the site's front page.
 public enum Bangs {
-    public struct Bang: Sendable {
+    nonisolated public struct Bang: Sendable {
         /// The site's search, with `%s` where the words go.
         public let search: String
         /// Where the bang goes on its own.

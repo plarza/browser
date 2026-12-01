@@ -7,7 +7,7 @@ import Foundation
 ///
 /// Kept in scriptlets.json between launches, so a page's scriptlets are
 /// known before the day's lists have been fetched.
-public struct ScriptletRules: Codable, Sendable {
+nonisolated public struct ScriptletRules: Codable, Sendable {
     /// Each call as JSON: `["json-prune","adPlacements"]`.
     private(set) var calls: [String] = []
     /// A host, an entity (`google.*`) or `*`, to the calls it runs; `~i`
@@ -42,7 +42,7 @@ public struct ScriptletRules: Codable, Sendable {
     }
 }
 
-extension ScriptletRules {
+nonisolated extension ScriptletRules {
     /// Gathers the lists' scriptlet filters into rules, each call kept once
     /// however many filters make it.
     struct Builder {

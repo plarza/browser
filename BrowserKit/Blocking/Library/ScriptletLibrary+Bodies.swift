@@ -1,4 +1,4 @@
-extension ScriptletLibrary {
+nonisolated extension ScriptletLibrary {
     /// What several scriptlets share: a plain scriptlet and its `trusted-`
     /// twin, or the setTimeout and setInterval pair, are one body each.
     static let bodies = #"""

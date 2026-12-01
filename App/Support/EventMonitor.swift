@@ -2,7 +2,6 @@ import AppKit
 
 /// Events seen before the window hands them to a view, for as long as the
 /// monitor is kept. `handle` says whether the event stops here.
-@MainActor
 final class EventMonitor {
     private var token: Any?
 

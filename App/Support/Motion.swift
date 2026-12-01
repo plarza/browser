@@ -2,7 +2,6 @@ import AppKit
 
 /// Animates a layer property from its current value, the way a view's own
 /// animator would: short and eased.
-@MainActor
 enum Motion {
     static let ease = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
 

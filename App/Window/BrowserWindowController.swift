@@ -8,7 +8,6 @@ typealias Tab = BrowserKit.Tab
 /// left, the page area filling the rest, the new tab page behind both. It
 /// owns the `Browser` and arranges the parts; each part follows the browser
 /// by itself.
-@MainActor
 final class BrowserWindowController: NSWindowController {
     let browser = Browser()
     let sidebar: Sidebar

@@ -4,7 +4,6 @@ import BrowserKit
 /// The one field: AppKit's search field, as Safari's is. It shows the host
 /// while you're not editing, and the whole address, all selected, when you
 /// click in or press ⌘L.
-@MainActor
 final class AddressField: NSSearchField, NSSearchFieldDelegate {
     var onSubmit: (String) -> Void = { _ in }
     var onEscape: () -> Void = {}

@@ -1,7 +1,6 @@
 import AppKit
 import BrowserKit
 
-@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The one window and everything in it.
     private(set) var shell: BrowserWindowController?

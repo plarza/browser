@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// What about://userscripts is showing: the script picked, and edits not
 /// yet saved.
-@MainActor @Observable
+@Observable
 final class UserscriptsModel {
     static let shared = UserscriptsModel()
     var selected: String?

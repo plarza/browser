@@ -36,7 +36,6 @@ enum UserscriptRefusal: String, Error {
 /// message carries a secret made at launch that only the scripts hold; a
 /// message without it does nothing. A script gets only the APIs it @grants,
 /// and each API checks the grant again here.
-@MainActor
 final class UserscriptBridge: NSObject, WKScriptMessageHandlerWithReply {
     static let handlerName = "browserUserscripts"
     /// Browser's own world, for `@inject-into content`.

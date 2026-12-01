@@ -3,7 +3,6 @@ import WebKit
 /// Middle-clicking a link opens it in a fresh tab. WebKit on macOS doesn't
 /// navigate for an auxiliary click, so one is listened for in the isolated
 /// world, in every frame, and the link sent to the tab it was clicked in.
-@MainActor
 final class AuxiliaryClicks: NSObject, WKScriptMessageHandler {
     private static let shared = AuxiliaryClicks()
     private static let name = "browserOpenLink"

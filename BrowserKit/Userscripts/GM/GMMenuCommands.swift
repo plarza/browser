@@ -2,7 +2,6 @@ import WebKit
 
 /// GM_registerMenuCommand and GM_unregisterMenuCommand: the commands a
 /// page's scripts put in the userscripts' button's menu.
-@MainActor
 final class GMMenuCommands {
     private let pages: UserscriptPages
 

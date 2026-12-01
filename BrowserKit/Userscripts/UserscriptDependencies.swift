@@ -24,7 +24,6 @@ struct UserscriptDependencies {
     /// `installed`: the script as it is now, whose files are kept rather
     /// than fetched again. Throws when a file can't be fetched, or a
     /// @require isn't JavaScript.
-    @MainActor
     static func fetch(for meta: UserscriptMeta, relativeTo base: URL?, keeping installed: Userscript? = nil) async throws -> UserscriptDependencies {
         var fetched = UserscriptDependencies()
         let session = Engine.session(timeout: 30)

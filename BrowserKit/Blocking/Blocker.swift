@@ -8,7 +8,7 @@ import WebKit
 ///
 /// A small built-in list works from the first launch; the filter lists in
 /// Settings are fetched once a day and compiled behind it.
-@MainActor @Observable
+@Observable
 public final class Blocker {
     public static let shared = Blocker()
 

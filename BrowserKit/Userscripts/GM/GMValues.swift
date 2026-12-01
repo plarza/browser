@@ -3,7 +3,6 @@ import Foundation
 /// GM_setValue and GM_deleteValue, one value at a time or many. A copy of
 /// a script reads the values it was given as it started; what it writes
 /// comes here, to be kept and passed on.
-@MainActor
 final class GMValues {
     private static let grants: Set<String> = ["setvalue", "setvalues", "deletevalue", "deletevalues"]
 

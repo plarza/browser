@@ -2,7 +2,6 @@ import Foundation
 
 /// GM_openInTab, with the `close()` and `onclose` of what it returns, and
 /// the `window.close` and `window.focus` grants.
-@MainActor
 final class GMTabs {
     /// A tab a script opened, and the copy of the script to tell when it closes.
     private struct Opened {

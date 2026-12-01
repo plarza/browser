@@ -3,7 +3,6 @@ import BrowserKit
 
 /// ⌘F, as in Chrome: a field, "3/12", previous and next, close. Every
 /// match on the page is highlighted by WebKit's find engine.
-@MainActor
 final class FindBar: NSGlassEffectView, NSSearchFieldDelegate {
     /// Escape, or the ✕.
     var onClose: () -> Void = {}

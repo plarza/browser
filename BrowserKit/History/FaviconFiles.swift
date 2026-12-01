@@ -3,7 +3,7 @@ import Foundation
 
 /// The icons kept on disk, in `Favicons/` beside history.db: one file per
 /// host, holding the icon's bytes as the site served them.
-enum FaviconFiles {
+nonisolated enum FaviconFiles {
     static var folder: URL { Store.directory.appending(path: "Favicons", directoryHint: .isDirectory) }
 
     /// Named by a hash of the host, so a listing of the folder isn't a list of sites.

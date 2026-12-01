@@ -5,7 +5,6 @@ import WebKit
 /// to tell about something that happens later: a value another tab set, a
 /// tab the script opened closing, its notification clicked, its download's
 /// progress.
-@MainActor
 struct UserscriptInstance {
     /// The copy's own name for itself, made as it starts.
     let id: String
@@ -48,7 +47,7 @@ extension Userscripts {
 
 /// What runs in the document a web view shows. Observable, so a view that
 /// lists a page's scripts is told when one starts or changes its commands.
-@MainActor @Observable
+@Observable
 final class UserscriptPage {
     private(set) var instances: [UserscriptInstance] = []
     private(set) var commands: [Userscripts.MenuCommand] = []
@@ -80,7 +79,6 @@ final class UserscriptPage {
 }
 
 /// Every web view's page, for as long as the web view lasts.
-@MainActor
 final class UserscriptPages {
     private let pages = NSMapTable<WKWebView, UserscriptPage>.weakToStrongObjects()
 

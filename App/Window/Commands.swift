@@ -4,7 +4,6 @@ import UniformTypeIdentifiers
 
 /// What the menu bar's commands do. Every one is aimed here (see
 /// `Menus.aim`), so it works whatever has the keyboard.
-@MainActor
 final class Commands: NSObject, NSMenuItemValidation {
     weak var shell: BrowserWindowController?
     private var browser: Browser? { shell?.browser }

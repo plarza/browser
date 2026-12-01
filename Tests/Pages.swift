@@ -12,7 +12,6 @@ extension SelfTest {
     }
 
     /// One answer for one question: WebKit's, or none after five seconds.
-    @MainActor
     private final class Asked {
         private var waiting: CheckedContinuation<Answer, Never>?
         init(_ waiting: CheckedContinuation<Answer, Never>) { self.waiting = waiting }

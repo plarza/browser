@@ -5,7 +5,7 @@ import WebKit
 /// The tabs and which one is showing: what the Mac's window and the
 /// iPhone's screen both arrange. Every rule about opening, closing and
 /// restoring tabs lives here, so each shell only draws.
-@MainActor @Observable
+@Observable
 public final class Browser {
     public private(set) var tabs: [Tab] = []
     public private(set) var selected: Tab?

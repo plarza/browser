@@ -2,11 +2,11 @@ import Foundation
 import SQLite3
 
 /// A value a statement's `?` can take.
-protocol SQLiteValue {
+nonisolated protocol SQLiteValue {
     func bind(to statement: OpaquePointer, at index: Int32)
 }
 
-extension String: SQLiteValue {
+nonisolated extension String: SQLiteValue {
     func bind(to statement: OpaquePointer, at index: Int32) {
         // SQLite copies the text before the call returns.
         let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
@@ -14,13 +14,13 @@ extension String: SQLiteValue {
     }
 }
 
-extension Int: SQLiteValue {
+nonisolated extension Int: SQLiteValue {
     func bind(to statement: OpaquePointer, at index: Int32) {
         sqlite3_bind_int64(statement, index, Int64(self))
     }
 }
 
-extension Double: SQLiteValue {
+nonisolated extension Double: SQLiteValue {
     func bind(to statement: OpaquePointer, at index: Int32) {
         sqlite3_bind_double(statement, index, self)
     }
@@ -29,7 +29,7 @@ extension Double: SQLiteValue {
 /// A SQLite file, open. Each statement is prepared the first time it runs
 /// and kept, since the same few run on every keystroke. It has no lock of
 /// its own: whoever opens it uses it from one place.
-final class SQLite {
+nonisolated final class SQLite {
     private var handle: OpaquePointer?
     private var statements: [String: OpaquePointer] = [:]
 

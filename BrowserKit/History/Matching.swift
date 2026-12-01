@@ -6,7 +6,7 @@ import Foundation
 /// (both with every non-letter, non-digit made a space, so the start of a
 /// word is a space followed by it). `host` is the address's host and `site`
 /// the same without `www.`, for completing site names.
-enum Matching {
+nonisolated enum Matching {
     /// What was typed, as the words to look for.
     static func words(in query: String) -> [String] {
         query.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)

@@ -10,6 +10,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 OUT=../build/ios
+# One version for the Mac and the iPhone: project.yml reads it.
+export VERSION="$(cat ../VERSION)"
 xcodegen generate --quiet
 case "${1:-simulator}" in
 simulator)

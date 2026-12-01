@@ -1,7 +1,6 @@
 import AppKit
 
 /// The menu bar. Safari's shortcuts where Browser has the feature, plus ⌘I for Persist.
-@MainActor
 enum Menus {
     static func build(app: AppDelegate, commands: Commands) -> NSMenu {
         let main = NSMenu()

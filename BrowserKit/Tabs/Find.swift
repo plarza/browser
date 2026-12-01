@@ -41,7 +41,6 @@ extension Tab {
 }
 
 /// WebKit's find delegate (`_WKFindDelegate`).
-@MainActor
 final class FindReporter: NSObject {
     weak var tab: Tab?
 

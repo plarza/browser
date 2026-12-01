@@ -42,7 +42,6 @@ struct SmoothSlider: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
-    @MainActor
     final class Coordinator: NSObject {
         var parent: SmoothSlider
         init(parent: SmoothSlider) { self.parent = parent }

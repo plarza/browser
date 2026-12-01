@@ -3,7 +3,6 @@ import AppKit
 /// The sidebar and the page area: pure white (black in dark mode), flush
 /// with each other with no line between them, or clear over the new tab
 /// page, which draws the glass (see `NewTabPage.glassWidth`).
-@MainActor
 class Surface: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)

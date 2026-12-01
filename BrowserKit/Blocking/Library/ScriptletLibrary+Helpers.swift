@@ -1,4 +1,4 @@
-extension ScriptletLibrary {
+nonisolated extension ScriptletLibrary {
     /// What the scriptlets are written with: patterns from a filter's text,
     /// property chains and the traps set on them, and the fetch and
     /// XMLHttpRequest responses a scriptlet can rewrite.

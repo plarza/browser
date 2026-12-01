@@ -10,7 +10,7 @@ import WebKit
 /// parts it holds: `UserscriptInjection` puts each page's scripts into it,
 /// `UserscriptRuntime` is what runs them there, and the GM APIs reach the
 /// app through `UserscriptBridge`.
-@MainActor @Observable
+@Observable
 public final class Userscripts: NSObject {
     public static let shared = Userscripts()
 

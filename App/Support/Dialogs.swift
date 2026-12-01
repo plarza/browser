@@ -3,7 +3,6 @@ import BrowserKit
 
 /// Every dialog in Browser, as a sheet on the window: Return answers yes,
 /// Escape answers no (or dismisses an alert that has only OK).
-@MainActor
 enum Dialogs {
     /// Browser's one window, which every dialog is a sheet on.
     static weak var window: NSWindow?

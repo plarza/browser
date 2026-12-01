@@ -11,7 +11,6 @@ import WebKit
 /// behind (the web view a wipe replaced, a picture from a swipe) until the
 /// next page has drawn, as Safari keeps a page up until the next one paints.
 /// What's left behind is frozen: it takes no clicks or touches.
-@MainActor
 public final class PageView: PlatformView {
     private var leftBehind: [PlatformView] = []
     private var timeout: Task<Void, Never>?

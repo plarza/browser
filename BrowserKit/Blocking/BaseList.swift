@@ -2,7 +2,7 @@ import Foundation
 
 /// The small list built into Browser, in force from the first launch,
 /// before any filter list has been fetched.
-enum BaseList {
+nonisolated enum BaseList {
     /// Blocks each of `domains`, and its subdomains, as a third party.
     static var rules: [ContentRule] {
         domains.map { domain in

@@ -2,7 +2,7 @@ import Foundation
 
 /// A scriptlet filter (`example.com##+js(json-prune, adPlacements)`), read
 /// into the call it makes and the hosts it makes it on.
-enum ScriptletFilter {
+nonisolated enum ScriptletFilter {
     /// Runs `call` on `hosts` (everywhere, if none), but not on `except`.
     case run(call: String, hosts: [String], except: [String])
     /// `#@#+js(…)`: takes `call` back on `hosts`, or with no call, every

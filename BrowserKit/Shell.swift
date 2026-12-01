@@ -4,7 +4,6 @@ import WebKit
 /// it shows the tabs and the selected tab's `view`, and answers what only
 /// something on screen can. Everything else it learns by reading `Browser`
 /// and its tabs, which are observable.
-@MainActor
 public protocol Shell: AnyObject {
     /// The tab shows a new web view: its first, or one a wipe swapped in
     /// for `old`. It arrives here before it loads anything, so the shell

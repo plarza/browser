@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What about://history is showing: what was searched for, and the pages
 /// History found.
-@MainActor @Observable
+@Observable
 final class HistoryModel {
     static let shared = HistoryModel()
     var query = ""

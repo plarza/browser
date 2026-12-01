@@ -3,7 +3,6 @@ import WebKit
 
 /// The compiled content rule lists: WebKit's store of them on disk, the
 /// ones in force, and every tab's content controller they are in force in.
-@MainActor
 final class RuleLists {
     private let store: WKContentRuleListStore?
     private var lists: [WKContentRuleList] = []

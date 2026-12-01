@@ -2,7 +2,6 @@ import AppKit
 import BrowserKit
 
 /// A two-point line across the top of the page while it loads.
-@MainActor
 final class ProgressLine: NSView {
     private let bar = CALayer()
     private var value = 1.0

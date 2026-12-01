@@ -29,7 +29,6 @@ final class TouchWatcher: UIGestureRecognizer {
 /// costs several milliseconds on the main thread, so it happens only when
 /// nothing moves: a page coming to rest, finishing loading, coming on
 /// screen, or just touched. Never as a move starts.
-@MainActor
 final class PictureTaking {
     /// Nothing is moving and the page is on screen: a picture can be taken.
     private let isStill: () -> Bool

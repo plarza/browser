@@ -3,7 +3,6 @@ import AppKit
 /// The tab list's table. Pressing a row selects it; dragging lifts the row
 /// out to follow the pointer, held where it was grabbed, while the others
 /// slide out of its way.
-@MainActor
 final class TabTable: NSTableView {
     var onClick: (Int) -> Void = { _ in }
     /// The row at the first place now sits at the second.

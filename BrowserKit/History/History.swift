@@ -9,7 +9,7 @@ import Observation
 ///
 /// Kept in SQLite (history.db), read and written on one background queue,
 /// so a lookup never holds up typing.
-@MainActor @Observable
+@Observable
 public final class History {
     public static let shared = History()
 

@@ -4,7 +4,6 @@ import BrowserKit
 /// The tabs, down the left, in the browser's order. No pinned tabs; a
 /// Persist tab is sky blue. Each row follows its own tab; the list follows
 /// which tabs there are.
-@MainActor
 final class TabList: NSScrollView, NSTableViewDataSource, NSTableViewDelegate {
     let table = TabTable()
     private let browser: Browser

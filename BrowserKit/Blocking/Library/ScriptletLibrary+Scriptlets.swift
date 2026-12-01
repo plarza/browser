@@ -1,4 +1,4 @@
-extension ScriptletLibrary {
+nonisolated extension ScriptletLibrary {
     /// The scriptlets by uBlock Origin's names. `names` reads its entries,
     /// so each starts a line as `  'name'(`.
     static let scriptlets = #"""

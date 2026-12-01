@@ -2,7 +2,6 @@ import BrowserKit
 import UIKit
 
 /// What the bar, the grid and Browser's own pages ask of the screen.
-@MainActor
 protocol ScreenActions: AnyObject {
     /// The page shrinks into its card.
     func openGrid()

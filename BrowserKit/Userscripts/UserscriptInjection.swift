@@ -4,7 +4,6 @@ import WebKit
 /// for an address are worked out here as each frame's navigation is
 /// decided, and only those go into the web view, before any of the page's
 /// own; a site no script names gets none.
-@MainActor
 final class UserscriptInjection {
     /// What one web view's content controller has been given.
     private final class Given {
@@ -32,7 +31,7 @@ final class UserscriptInjection {
     private enum World {
         case page, content
 
-        @MainActor var contentWorld: WKContentWorld { self == .content ? UserscriptBridge.world : .page }
+        var contentWorld: WKContentWorld { self == .content ? UserscriptBridge.world : .page }
     }
 
     private let bridge: UserscriptBridge

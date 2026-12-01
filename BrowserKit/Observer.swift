@@ -4,7 +4,6 @@ import Observation
 /// after anything observable it read has changed, for as long as the
 /// observer is kept. How AppKit and UIKit views follow `Browser`, its tabs
 /// and the settings; SwiftUI views just read them.
-@MainActor
 public final class Observer {
     private var apply: (@MainActor () -> Void)?
 

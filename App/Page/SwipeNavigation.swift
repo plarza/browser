@@ -8,7 +8,6 @@ import BrowserKit
 /// of the page before coming out from under it; going forward, the page
 /// after slides in over it. Letting go far enough, or with a flick,
 /// finishes, and the picture stays until the next page draws.
-@MainActor
 final class SwipeNavigation {
     let pictures: PagePictures
     private let browser: Browser

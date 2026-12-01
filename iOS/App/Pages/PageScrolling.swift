@@ -3,7 +3,6 @@ import WebKit
 
 /// What scrolling the page does: down shrinks the bar to the site's name;
 /// back up, or reaching the top, brings it back.
-@MainActor
 final class PageScrolling {
     private let bar: Bar
     private let moved: () -> Void

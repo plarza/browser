@@ -10,7 +10,6 @@ import UIKit
 /// its number, so the spring's own interpolation of them is exact, and a
 /// marker riding the same spring says where the move has got to when a
 /// finger takes hold of it midway.
-@MainActor
 final class Move {
     /// The one spring every move uses: quick and settled, very little bounce.
     static let duration = 0.34, bounce = 0.08

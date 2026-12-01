@@ -5,7 +5,6 @@ import WebKit
 /// The tab shows a `.user.js` file as text: read it, and offer it in the
 /// install bar. Install, or Update or Reinstall when a script with the same
 /// @name and @namespace is installed already.
-@MainActor
 final class InstallOffer {
     /// A script someone opened, read from the page showing it.
     private struct Script {

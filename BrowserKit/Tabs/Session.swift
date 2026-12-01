@@ -3,9 +3,8 @@ import Foundation
 /// The open tabs' addresses (tabs.json), so they come back after a
 /// relaunch, each in a new identity like any other load. A Persist tab's
 /// jar is named too, so it comes back in it.
-@MainActor
 enum Session {
-    struct Saved: Codable, Equatable, Sendable {
+    nonisolated struct Saved: Codable, Equatable, Sendable {
         struct Tab: Codable, Equatable, Sendable {
             var url: URL
             var jar: UUID?

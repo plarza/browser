@@ -6,7 +6,6 @@ import BrowserKit
 /// <url,url,…>` (see release/screenshot.sh): the tabs opened and loaded
 /// from the internet, a blank tab in front showing the new tab page, the
 /// window written to the file, then Browser quits.
-@MainActor
 enum Screenshot {
     static var file: URL? {
         UserDefaults.standard.string(forKey: "browserScreenshot").map { URL(fileURLWithPath: $0) }

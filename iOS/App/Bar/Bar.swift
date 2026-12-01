@@ -3,7 +3,7 @@ import CoreGraphics
 import Observation
 
 /// What the bar shows besides the tab itself.
-@MainActor @Observable
+@Observable
 final class Bar {
     /// Scrolling down the page shrinks the bar to the site's name alone.
     var isCollapsed = false

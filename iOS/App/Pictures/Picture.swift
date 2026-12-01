@@ -92,7 +92,6 @@ final class Picture: UIView {
 extension Picture.Content {
     /// What stands for `tab` when it isn't the live page: its picture, or
     /// for a tab never shown since launch, its icon and host.
-    @MainActor
     static func of(_ tab: Tab, in pictures: Pictures) -> Picture.Content {
         if let image = pictures.picture(of: tab) { return .image(image) }
         guard let name = tab.site else { return .plain }

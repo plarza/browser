@@ -12,7 +12,7 @@ BrowserKit/  Swift framework, shared by the Mac and the iPhone: tabs, sessions, 
 App/         the Mac's thin AppKit shell: window, vertical tabs, address field, settings
 iOS/         the iPhone's shell (see iPhone)
 Tests/       the end-to-end self-test, compiled into the Mac's debug builds
-release/     build, sign, notarize, publish to Forgejo, update feed
+release/     build, sign, notarize, publish to Forgejo
 ```
 
 - Apple Silicon only, on the current macOS.

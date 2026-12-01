@@ -4,7 +4,7 @@ import AppKit
 /// What the self-test's server serves: plain pages by name, and the few
 /// that do something (redirect, frame another site, download, a userscript
 /// with what it requires, the filter list).
-enum TestSite {
+nonisolated enum TestSite {
     struct Response {
         var status = "200 OK"
         var type: String

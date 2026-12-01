@@ -2,7 +2,7 @@ import Foundation
 
 /// An element-hiding filter (`##.ad`, `example.com##.sponsored`): a CSS
 /// selector WebKit's style resolver hides, and where it hides it.
-enum CosmeticFilter {
+nonisolated enum CosmeticFilter {
     /// Hidden on every page.
     case generic(String)
     /// Hidden on pages from these hosts and their subdomains.
@@ -47,7 +47,7 @@ enum CosmeticFilter {
 }
 
 /// The lists' cosmetic filters, gathered into as few rules as say them.
-struct Hides {
+nonisolated struct Hides {
     private var scoped: [ContentRule] = []
     private var generic: [String] = []
     /// Each site's selectors, and the sites in the order the lists name them.

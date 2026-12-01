@@ -6,7 +6,6 @@ import UIKit
 /// a shadow, and the page before comes out from under it, moving a third
 /// as far. Going forward, the page after slides in over it. Letting go past
 /// a third of the way (counting the flick) finishes.
-@MainActor
 final class EdgeSwipe: NSObject, UIGestureRecognizerDelegate {
     private unowned let pages: PagesController
     private let browser: Browser

@@ -2,7 +2,7 @@ import Foundation
 
 /// What the filter lists compile into: plain values, so they can be made
 /// off the main actor and handed across to it.
-struct CompiledFilters: Sendable {
+nonisolated struct CompiledFilters: Sendable {
     /// WebKit content rule lists, each as its JSON.
     var lists: [String]
     /// The `+js(…)` rules the `Scriptlets` library runs.
@@ -15,7 +15,7 @@ struct CompiledFilters: Sendable {
 /// rules, plus the scriptlets (`+js(…)`) the `Scriptlets` library runs.
 /// What WebKit can enforce inside its networking and its style resolver
 /// is kept; procedural cosmetics and redirects are dropped.
-struct FilterCompiler {
+nonisolated struct FilterCompiler {
     private var blocks: [ContentRule] = []
     private var exceptions: [ContentRule] = []
     private var hides = Hides()

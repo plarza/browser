@@ -4,7 +4,6 @@ import BrowserKit
 /// Pictures of pages by tab and place in its back and forward list, for
 /// swipes: the latest few, taken by WebKit off the main thread, kept in
 /// memory only. A closed tab's pictures go with it.
-@MainActor
 final class PagePictures {
     private let browser: Browser
     private var pictures: [String: NSImage] = [:]

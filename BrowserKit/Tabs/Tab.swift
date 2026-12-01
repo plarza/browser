@@ -13,7 +13,7 @@ import WebKit
 /// forward within one site keep the identity, and the web view with it.
 ///
 /// What a tab shows is observable; the shell reads it and keeps up.
-@MainActor @Observable
+@Observable
 public final class Tab: NSObject {
     public let id = UUID()
 

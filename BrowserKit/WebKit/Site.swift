@@ -2,7 +2,7 @@ import Foundation
 
 /// A site: a registrable domain (`example.co.uk` for `a.b.example.co.uk`),
 /// from the public suffix list the system's networking keeps.
-public enum Site {
+nonisolated public enum Site {
     private typealias IsTopLevel = @convention(c) (CFString) -> Bool
 
     private static let isPublicSuffix: IsTopLevel? = {
@@ -48,7 +48,7 @@ public enum Site {
     }
 }
 
-extension URL {
+nonisolated extension URL {
     /// An http or https address: a page on the web.
     var isWeb: Bool { scheme == "https" || scheme == "http" }
 }

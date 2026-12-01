@@ -11,7 +11,6 @@ struct Shortcut: Hashable {
 
     /// Every shortcut in the menus, in their order. A command with several
     /// keys is one shortcut.
-    @MainActor
     static func all(in main: NSMenu) -> [Shortcut] {
         var found: [Shortcut] = []
         var places: [String: Int] = [:]
@@ -34,7 +33,6 @@ struct Shortcut: Hashable {
     }
 
     /// The keys of the menu item that does `action`, or "" if it has none.
-    @MainActor
     static func keys(for action: Selector, in main: NSMenu) -> String {
         main.items.compactMap(\.submenu).flatMap(\.items)
             .filter { $0.action == action && !$0.keyEquivalent.isEmpty }
@@ -42,7 +40,6 @@ struct Shortcut: Hashable {
     }
 
     /// A menu item's keys, as the menu draws them.
-    @MainActor
     static func keys(of item: NSMenuItem) -> String {
         var key = item.keyEquivalent
         var modifiers = item.keyEquivalentModifierMask

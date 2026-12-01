@@ -7,7 +7,7 @@ import Network
 /// internet. Plain HTTP on loopback (which Browser doesn't upgrade), local
 /// connections only, on a port the system picks. What it serves is in
 /// `TestSite`.
-final class TestServer: @unchecked Sendable {
+nonisolated final class TestServer: @unchecked Sendable {
     private let listener: NWListener
     private let queue = DispatchQueue(label: "browser.selftest.server")
     let port: UInt16

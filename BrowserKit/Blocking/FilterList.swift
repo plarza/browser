@@ -1,7 +1,7 @@
 import Foundation
 
 /// A filter list as fetched: its text, and where it came from.
-struct FilterList: Sendable {
+nonisolated struct FilterList: Sendable {
     let url: URL
     let text: String
 

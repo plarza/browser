@@ -2,7 +2,6 @@ import Foundation
 
 extension FilterList {
     /// The lists that could be fetched, in the order asked for.
-    @MainActor
     static func fetch(_ urls: [URL]) async -> [FilterList] {
         let session = Engine.session(timeout: 30)
         defer { session.finishTasksAndInvalidate() }

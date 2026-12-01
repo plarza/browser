@@ -5,7 +5,7 @@ import UIKit
 /// Pictures of pages, for the grid, the stack and swipes: each tab's
 /// current page, and the last few others of its back and forward list.
 /// In memory only, never on disk; a closed tab's go with it.
-@MainActor @Observable
+@Observable
 final class Pictures {
     /// A place in a tab's back and forward list.
     private struct Place: Hashable {

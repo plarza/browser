@@ -6,7 +6,6 @@ import WebKit
 /// window, and only its window, into <folder>/<name>.png at each step that
 /// asks for one, while it sits behind other windows. Nothing is captured
 /// from the screen.
-@MainActor
 enum Shots {
     static var folder: URL? {
         UserDefaults.standard.string(forKey: "browserShots").map { URL(fileURLWithPath: $0, isDirectory: true) }

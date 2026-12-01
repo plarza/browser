@@ -6,7 +6,6 @@ import SwiftUI
 /// or one of Browser's own pages in its place, or nothing at all over the
 /// new tab page; and over them the install bar, the sidebar's shadow, the
 /// progress line and the find bar.
-@MainActor
 final class PageArea: Surface {
     /// The selected tab's page, and nothing but it.
     let stage = Stage()
@@ -84,7 +83,6 @@ final class PageArea: Surface {
 /// Showing a tab takes everything else off it, so no other tab's page, and
 /// no picture of one, can be seen in its place. A blank tab or one of
 /// Browser's own pages hides it, page and all.
-@MainActor
 final class Stage: NSView {
     private(set) var page: PageView?
 
@@ -110,7 +108,6 @@ final class Stage: NSView {
 
 /// The sidebar's shadow along the page's left edge, so the sidebar reads
 /// as lying on top of the page: wide and faint. Clicks go through it.
-@MainActor
 final class SidebarShadow: NSView {
     private let gradient = CAGradientLayer()
     private static let width: CGFloat = 18

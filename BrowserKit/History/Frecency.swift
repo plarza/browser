@@ -4,7 +4,7 @@ import Foundation
 /// score, and the score halves every 30 days. What's kept is the day (since
 /// 1970) the score falls to 1, `day + ln(score) / λ`, so pages sort by it
 /// directly, with nothing to recalculate as time passes.
-enum Frecency {
+nonisolated enum Frecency {
     static let λ = log(2.0) / 30
     /// A reload's or a redirect source's weight.
     static let low = 0.25
@@ -16,7 +16,7 @@ enum Frecency {
     static func today() -> Double { Date().timeIntervalSince1970 / 86400 }
 }
 
-extension History.Kind {
+nonisolated extension History.Kind {
     /// What a visit of this kind adds to its page's score.
     var weight: Double {
         switch self {
@@ -31,7 +31,7 @@ extension History.Kind {
 /// 1 to nine tenths of what was there, so it climbs towards 10 and stops;
 /// unused, it loses 2.5% a day, and under a tenth (about 90 days) the pick
 /// is forgotten.
-enum Picks {
+nonisolated enum Picks {
     static let most = 10.0
     static let carried = 0.9
     static let fade = 0.975

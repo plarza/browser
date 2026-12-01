@@ -1,4 +1,4 @@
-extension ScriptletLibrary {
+nonisolated extension ScriptletLibrary {
     /// `json-prune`'s paths: finding what a path names in an object, and
     /// taking it out.
     static let pruning = #"""

@@ -48,7 +48,6 @@ struct AddressField: UIViewRepresentable {
         }
     }
 
-    @MainActor
     final class Coordinator: NSObject, UITextFieldDelegate {
         var field: AddressField
         /// The last change added to the end of what's typed: only then is

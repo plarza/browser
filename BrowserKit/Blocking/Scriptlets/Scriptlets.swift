@@ -6,7 +6,6 @@ import WebKit
 /// Nothing runs on a site no rule names. A page's scriptlets are worked out
 /// here, from its host, as each frame's navigation is decided, and only
 /// those reach the page.
-@MainActor
 public final class Scriptlets {
     public static let shared = Scriptlets()
 

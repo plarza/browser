@@ -3,7 +3,6 @@ import UIKit
 
 /// System alerts: a page's alert, confirm and prompt, and Browser's own
 /// questions. One at a time, each waiting for the one before.
-@MainActor
 final class Alerts {
     private weak var presenter: UIViewController?
     private var last: Task<Void, Never>?

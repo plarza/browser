@@ -15,7 +15,7 @@ import Observation
 /// those don't; removing the site from History removes its icon, and
 /// clearing History clears them all. A kept icon is never fetched again,
 /// which is one request fewer for a site to see.
-@MainActor @Observable
+@Observable
 public final class Favicons {
     public static let shared = Favicons()
 

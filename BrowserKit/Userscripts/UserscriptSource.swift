@@ -1,7 +1,6 @@
 import Foundation
 
 /// A script as it goes into a page.
-@MainActor
 struct UserscriptSource {
     let script: Userscript
     let meta: UserscriptMeta

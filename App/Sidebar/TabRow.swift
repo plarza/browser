@@ -4,7 +4,6 @@ import BrowserKit
 /// One tab in the list: its site's icon (a spinner while it loads), its
 /// title, and an ✕ while the pointer is over it. The selected tab is
 /// tinted; a Persist tab is sky blue. Middle-click closes it.
-@MainActor
 final class TabRow: NSTableCellView {
     private let label = NSTextField(labelWithString: "")
     private let icon = TabIcon()
@@ -143,7 +142,6 @@ final class TabRow: NSTableCellView {
 
 /// The site's icon, faded in when it arrives; nothing until then, or when
 /// a site has none.
-@MainActor
 final class TabIcon: NSView {
     private let image = NSImageView()
     private let arrow = NSTextField(labelWithString: "↳")

@@ -2,7 +2,7 @@ import Foundation
 
 /// Where Browser keeps the little it keeps: one folder of small JSON files,
 /// with history.db, the compiled rules and the icons beside them.
-public enum Store {
+nonisolated public enum Store {
     public static let directory: URL = {
         #if DEBUG
         // Debug builds only: `-browserStore <folder>` keeps a test instance out

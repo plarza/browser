@@ -8,7 +8,6 @@ import WebKit
 ///
 /// A fresh identity is ephemeral: nothing it holds ever touches the disk,
 /// and dropping the last reference to it is the wipe.
-@MainActor
 public final class Identity {
     public enum Kind: Equatable, Sendable {
         /// Lives until the next navigation, or until a Persist tab closes.
@@ -86,7 +85,7 @@ public final class Identity {
     }
 }
 
-extension UUID {
+nonisolated extension UUID {
     /// The same UUID for the same text every time: a version 5 style UUID
     /// from its SHA-256.
     init(hashing text: String) {

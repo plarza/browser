@@ -6,7 +6,6 @@ import UIKit
 /// beside the page, 12 pt apart, as in Safari. Letting go past a third of
 /// the way (counting the flick) moves to that tab; at the first or last
 /// tab the page only gives a little.
-@MainActor
 final class TabSwipe {
     private unowned let pages: PagesController
     private let browser: Browser

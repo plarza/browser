@@ -6,7 +6,6 @@ import UniformTypeIdentifiers
 #endif
 
 /// GM_setClipboard: text, or HTML when the script says that's what it is.
-@MainActor
 enum GMClipboard {
     static func set(_ call: UserscriptCall) throws(UserscriptRefusal) {
         guard call.grants.contains("setclipboard"), let data = call.string("data") else { throw .notGranted }

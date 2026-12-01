@@ -3,7 +3,6 @@ import BrowserKit
 
 /// The userscripts' button's menu: the scripts for this page, on or off,
 /// with a checkmark to switch each, and the commands of those running.
-@MainActor
 final class ScriptsMenu: NSObject {
     var onOpenUserscripts: () -> Void = {}
     private let browser: Browser

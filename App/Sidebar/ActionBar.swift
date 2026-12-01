@@ -5,7 +5,6 @@ import WebKit
 /// Extensions' buttons, beside the traffic lights: as many as fit, left to
 /// right, and the rest in a menu behind the button at the far right. After
 /// them, while any userscript is installed, the userscripts' button.
-@MainActor
 final class ActionBar: NSView {
     /// The userscripts' button: what runs on this page, and their commands.
     let scripts = ActionBar.button("curlybraces", "Userscripts")

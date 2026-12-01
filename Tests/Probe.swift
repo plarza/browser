@@ -7,7 +7,6 @@ import BrowserKit
 /// and writes it again. `-browserProbeScript <js>`: writes what that
 /// expression gives in the page's own world instead. The filter lists are
 /// compiled first, and Browser quits when it is done.
-@MainActor
 enum Probe {
     /// The page to probe, if Browser was launched to probe one.
     static var address: String? { UserDefaults.standard.string(forKey: "browserProbe") }

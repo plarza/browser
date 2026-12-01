@@ -3,7 +3,6 @@ import AppKit
 
 /// Debug builds only: what the launch options that drive the window share
 /// (the self-test, `-browserScreenshot`, `-browserProbe`).
-@MainActor
 enum Tooling {
     /// Before anything starts. The self-test and the screenshot delete data
     /// stores, and WebKit keeps those per app, not per `-browserStore`: only

@@ -4,7 +4,7 @@ import Foundation
 /// it. A value, so two filters that come to the same rule compare equal,
 /// and so compiled rules can cross from the compiler's thread to the main
 /// actor.
-struct ContentRule: Hashable, Sendable, Encodable {
+nonisolated struct ContentRule: Hashable, Sendable, Encodable {
     var trigger: Trigger
     var action: Action
 
@@ -69,7 +69,7 @@ struct ContentRule: Hashable, Sendable, Encodable {
     }
 }
 
-extension ContentRule {
+nonisolated extension ContentRule {
     static func block(_ trigger: Trigger) -> ContentRule {
         ContentRule(trigger: trigger, action: Action(type: .block))
     }

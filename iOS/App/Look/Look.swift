@@ -21,7 +21,6 @@ enum Look {
     static let placeholder = "Search or enter website name"
 
     /// The screen's own corners, so a page leaves and lands as the glass does.
-    @MainActor
     static func screenRadius(of view: UIView) -> CGFloat {
         view.window?.screen.value(forKey: "_displayCornerRadius") as? CGFloat ?? 44
     }

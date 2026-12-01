@@ -4,7 +4,6 @@ import BrowserKit
 /// The sidebar: the extensions' buttons beside the traffic lights, the
 /// address field, the tabs, and this session's downloads at its foot. Pure
 /// white and flush with the page; its edge drags, and ⌘S hides it.
-@MainActor
 final class Sidebar: Surface {
     static let widths: ClosedRange<CGFloat> = 200 ... 420
 
@@ -123,7 +122,6 @@ final class Sidebar: Surface {
 }
 
 /// The sidebar's edge: drag to resize.
-@MainActor
 final class SidebarEdge: NSView {
     var onDrag: (CGFloat) -> Void = { _ in }
     var onEnd: () -> Void = {}

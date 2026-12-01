@@ -2,7 +2,7 @@ import Foundation
 
 /// The domains a filter names (`example.com`, `~shop.example.com`) as
 /// WebKit's domain lists: each with `*` in front, for its subdomains too.
-struct FilterDomains {
+nonisolated struct FilterDomains {
     private(set) var included: [String] = []
     private(set) var excluded: [String] = []
 
