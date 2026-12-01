@@ -12,12 +12,14 @@ public enum Site {
         return unsafeBitCast(symbol, to: IsTopLevel.self)
     }()
 
-    /// The public suffix a host ends in (`co.uk`), or nil for an address.
+    /// The public suffix a host ends in (`co.uk`), or nil for an address. Without the system's
+    /// list every host is its own site: guessing the last label would make `bbc.co.uk` and
+    /// `evil.co.uk` one site, sharing one identity.
     static func suffix(of host: String) -> String? {
         let host = host.lowercased()
         guard !host.isEmpty, !host.contains(":"), Double(host.replacingOccurrences(of: ".", with: "")) == nil else { return nil }
         let labels = host.split(separator: ".")
-        guard let isPublicSuffix else { return labels.last.map(String.init) }
+        guard let isPublicSuffix else { return nil }
         for start in labels.indices {
             let candidate = labels[start...].joined(separator: ".")
             if isPublicSuffix(candidate as CFString) { return candidate }
