@@ -126,8 +126,10 @@ public final class Preferences {
         Store.write(new, "settings.json")
         // A domain taken off the whitelist leaves nothing behind.
         for gone in Set(old.whitelist).subtracting(new.whitelist) {
-            Task { await Identity.forget(whitelisted: gone) }
-            if !History.shared.knows(host: gone) { Favicons.shared.forget(host: gone) }
+            Task {
+                await Identity.forget(whitelisted: gone)
+                if await !History.shared.knows(host: gone) { Favicons.shared.forget(host: gone) }
+            }
         }
         if new.filterLists != old.filterLists { Blocker.shared.refresh(force: true) }
     }

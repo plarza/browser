@@ -5,8 +5,8 @@ import Foundation
 /// jar is named too, so it comes back in it.
 @MainActor
 enum Session {
-    struct Saved: Codable, Equatable {
-        struct Tab: Codable, Equatable {
+    struct Saved: Codable, Equatable, Sendable {
+        struct Tab: Codable, Equatable, Sendable {
             var url: URL
             var jar: UUID?
         }
@@ -16,16 +16,21 @@ enum Session {
     }
 
     private static var last: Saved?
+    /// Writes go in order on a queue of their own, not on the main thread at every navigation.
+    private static let disk = DispatchSerialQueue(label: "Browser.Session")
 
     /// Popups and tabs with nowhere to go are left out; an unchanged list
     /// isn't written again.
-    static func save(_ tabs: [Tab], selected: Tab?) {
+    /// `wait`: until it's on disk, for a shell about to quit.
+    static func save(_ tabs: [Tab], selected: Tab?, wait: Bool = false) {
         let own = tabs.filter { !$0.isPopup && $0.url != nil }
         let saved = Saved(tabs: own.map { Saved.Tab(url: $0.url!, jar: $0.keptIdentity) },
                           selected: own.firstIndex { $0 === selected } ?? 0)
-        guard saved != last else { return }
-        last = saved
-        Store.write(saved, "tabs.json")
+        if saved != last {
+            last = saved
+            disk.async { Store.write(saved, "tabs.json") }
+        }
+        if wait { disk.sync {} }
     }
 
     static func restore() -> Saved {

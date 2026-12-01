@@ -25,13 +25,6 @@ actor HistoryDatabase {
         queue.async { self.assumeIsolated(change) }
     }
 
-    /// An answer for a caller that can't wait asynchronously: it stands
-    /// still until the queue has got to it. The lookup itself still runs on
-    /// the queue.
-    nonisolated func read<Answer: Sendable>(_ lookup: (isolated HistoryDatabase) -> Answer) -> Answer {
-        queue.sync { assumeIsolated(lookup) }
-    }
-
     private func open() -> SQLite? {
         guard let db = SQLite(file) else { return nil }
         // Deleted rows are overwritten with zeros, not left in free pages.

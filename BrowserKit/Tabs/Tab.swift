@@ -165,7 +165,8 @@ public final class Tab: NSObject {
         self.url = url
         // History's title, so nothing is kept that History doesn't already
         // keep; the host if the page isn't in History.
-        title = History.shared.title(for: url) ?? url.host ?? ""
+        title = url.host ?? ""
+        Task { if let known = await History.shared.title(for: url), self.pending == url { title = known } }
     }
 
     /// Loads a restored tab's address, if it has one waiting.

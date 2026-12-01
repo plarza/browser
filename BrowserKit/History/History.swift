@@ -75,13 +75,13 @@ public final class History {
     }
 
     /// The title History holds for this address, if it's in History.
-    func title(for url: URL) -> String? {
-        database.read { $0.title(for: url.absoluteString) }
+    func title(for url: URL) async -> String? {
+        await database.title(for: url.absoluteString)
     }
 
     /// Whether any visit is to `host`.
-    func knows(host: String) -> Bool {
-        database.read { $0.knows(host: host) }
+    func knows(host: String) async -> Bool {
+        await database.knows(host: host)
     }
 
     // MARK: The address field
@@ -122,7 +122,9 @@ public final class History {
     /// if that was the site's last page.
     public func remove(_ url: String) {
         change { $0.remove(url) }
-        if let host = URL(string: url)?.host?.lowercased(), !knows(host: host) { Favicons.shared.forget(host: host) }
+        // Asked after the change, on the same queue.
+        guard let host = URL(string: url)?.host?.lowercased() else { return }
+        Task { if await !knows(host: host) { Favicons.shared.forget(host: host) } }
     }
 
     /// Everything goes: every page, every pick, every icon.

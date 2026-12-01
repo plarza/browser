@@ -71,8 +71,9 @@ extension SelfTest {
             return check("the saved tabs come back", false, "restored=\(restored.compactMap { $0.url?.path })")
         }
         check("restored tabs are asleep until shown", again.pending == kept && fresh.pending == plain && !again.isLoading && !fresh.isLoading)
-        check("a reopened tab shows the page's title from History before it loads",
-              !again.title.isEmpty && again.title == persist.title && again.title != kept.host, "restored=\(again.title) page=\(persist.title)")
+        await expect("a reopened tab shows the page's title from History before it loads",
+                     { !again.title.isEmpty && again.title == persist.title && again.title != kept.host && again.pending == kept },
+                     "restored=\(again.title) page=\(persist.title)")
         check("a Persist tab comes back on Persist, in its jar", again.persist && again.keptIdentity == jar && fresh.keptIdentity == nil && !fresh.persist)
         await go(again, kept) { browser.select(again) }
         let reread = await read(again)

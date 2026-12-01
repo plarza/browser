@@ -118,7 +118,7 @@ public final class Favicons {
             else { continue }
             icons[host] = image
             // On disk only for a site History or the whitelist already names.
-            if History.shared.knows(host: host) || Whitelist.domain(for: host) != nil { FaviconFiles.keep(data, for: host) }
+            if await History.shared.knows(host: host) || Whitelist.domain(for: host) != nil { FaviconFiles.keep(data, for: host) }
             version += 1
             return
         }
