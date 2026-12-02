@@ -10,8 +10,8 @@ set -euo pipefail
 TOKEN="${1:?registration token}"
 DIR="$HOME/.forgejo-runner"
 PLIST="$HOME/Library/LaunchAgents/network.aza.forgejo-runner.plist"
-RUNNER="$(command -v forgejo-runner || echo /opt/homebrew/bin/forgejo-runner)"
-[ -x "$RUNNER" ] || brew install forgejo-runner
+RUNNER="$(command -v forgejo-runner || true)"
+[ -x "$RUNNER" ] || { mise bootstrap packages apply --yes brew:forgejo-runner; RUNNER="$(mise bootstrap packages where brew:forgejo-runner)/bin/forgejo-runner"; }
 
 mkdir -p "$DIR"
 cd "$DIR"
@@ -27,7 +27,7 @@ cat > "$PLIST" <<PLIST
   <key>Label</key><string>network.aza.forgejo-runner</string>
   <key>ProgramArguments</key><array><string>$RUNNER</string><string>daemon</string><string>--config</string><string>$DIR/config.yaml</string></array>
   <key>WorkingDirectory</key><string>$DIR</string>
-  <key>EnvironmentVariables</key><dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+  <key>EnvironmentVariables</key><dict><key>PATH</key><string>$HOME/.local/share/mise/shims:$HOME/.local/bin:$(dirname "$RUNNER"):/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>StandardOutPath</key><string>$DIR/runner.log</string>

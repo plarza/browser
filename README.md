@@ -81,7 +81,7 @@ The test is in `Tests/`: `SelfTest.swift` runs the cases and counts the checks, 
 
 ## iPhone
 
-The iPhone app is in `iOS/`, on the same BrowserKit; SPEC.md's iPhone section says what it does. Building it needs Xcode and `xcodegen` (`brew install xcodegen`): the Xcode project and Info.plist are made from `iOS/project.yml` each time, and aren't checked in.
+The iPhone app is in `iOS/`, on the same BrowserKit; SPEC.md's iPhone section says what it does. Building it needs Xcode and `xcodegen` (`mise use -g xcodegen`): the Xcode project and Info.plist are made from `iOS/project.yml` each time, and aren't checked in.
 
 ```bash
 iOS/build.sh               # debug build for the simulator

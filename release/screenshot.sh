@@ -32,7 +32,7 @@ STORE="$(mktemp -d)"
 PNG="$STORE/screenshot.png"
 trap 'rm -rf "$STORE"' EXIT
 
-command -v cwebp >/dev/null || brew install webp
+command -v cwebp >/dev/null || mise use -g conda:libwebp
 ./build.sh debug >/dev/null
 build/Browser.app/Contents/MacOS/Browser \
   -browserStore "$STORE" \
