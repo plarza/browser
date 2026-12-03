@@ -35,6 +35,9 @@ nonisolated enum TestSite {
         case "/redirect":
             // Sends itself on by script, once loaded, with no click.
             return page("Redirect", "<script>addEventListener('load', () => setTimeout(() => location.replace('/page/after'), 50))</script>")
+        case "/cookie-reload":
+            // Sets a cookie and reloads itself, as Google's search does: says "kept" once the cookie came back.
+            return page("Cookie check", "<p id=said>checking</p><script>if (document.cookie.includes('checked=1')) document.getElementById('said').textContent = 'kept'; else { document.cookie = 'checked=1; path=/'; location.reload(); }</script>")
         case "/moved":
             var moved = Response("text/plain", "")
             moved.status = "301 Moved Permanently"

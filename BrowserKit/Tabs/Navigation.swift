@@ -192,6 +192,12 @@ extension Tab {
         switch action.navigationType {
         case .backForward:
             if backForward.back == url { goBack() } else { goForward() }
+        case .reload where !Tab.isUserInitiated(action) && keepsIdentity(to: url):
+            // The page reloading itself, with no click or key (a check that sets a cookie and reloads, as
+            // Google's search does), is the same visit and keeps its session, as a redirect does. ⌘R and the
+            // reload button come through `reload()`, which wipes.
+            loading.move = .replace
+            return .allow
         case .reload:
             reload()
         default:

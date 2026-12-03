@@ -11,6 +11,7 @@ extension SelfTest {
             Case("wipe and Persist") { await self.wipeAndPersist() },
             Case("tabs saved and restored") { await self.savedAndRestored() },
             Case("same-site links") { await self.sameSiteLinks() },
+            Case("a page reloading itself") { await self.pageReloadingItself() },
             Case("Persist jar deleted") { await self.persistJarDeleted() },
             Case("closing a Persist tab") { await self.closingAPersistTab() },
             Case("whitelist") { await self.whitelist() },
@@ -36,6 +37,16 @@ extension SelfTest {
         await shown()
         let row = shell.sidebar.tabList.table.view(atColumn: 0, row: 0, makeIfNecessary: false) as? TabRow
         await expect("a Persist tab's row turns sky blue", { row?.layer?.sublayers?.contains { ($0 as? CAGradientLayer)?.opacity == 1 } == true })
+    }
+
+    /// A page that sets a cookie and reloads itself, as Google's search does, is one visit: the cookie is there
+    /// after the reload. (It used to be wiped with the rest, and the page set it and reloaded again.)
+    private func pageReloadingItself() async {
+        let check = server.url("/cookie-reload")
+        let tab = await open(check)
+        await expect("a page reloading itself keeps its cookie", {
+            await self.js(tab, "document.getElementById('said')?.textContent") as? String == "kept"
+        })
     }
 
     /// The open tabs as tabs.json has them, read back the way the next
