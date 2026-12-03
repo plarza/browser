@@ -14,6 +14,17 @@ nonisolated public enum Store {
         return URL.applicationSupportDirectory.appending(path: "Browser", directoryHint: .isDirectory)
     }()
 
+    /// How a file is written: whole or not at all, and on iPhone and iPad locked while the device is. macOS
+    /// refuses a write asked for that protection (it can't make the temporary file), so on a Mac it's atomic
+    /// alone: with it, nothing written this way was ever saved there.
+    public static let writing: Data.WritingOptions = {
+        #if os(iOS)
+        [.atomic, .completeFileProtection]
+        #else
+        [.atomic]
+        #endif
+    }()
+
     /// The file or folder called `name`, in a directory that exists.
     public static func url(_ name: String) -> URL {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -36,6 +47,6 @@ nonisolated public enum Store {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? encoder.encode(value) else { return }
-        try? data.write(to: url(name), options: [.atomic, .completeFileProtection])
+        try? data.write(to: url(name), options: writing)
     }
 }

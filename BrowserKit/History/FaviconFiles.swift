@@ -18,7 +18,7 @@ nonisolated enum FaviconFiles {
 
     static func keep(_ data: Data, for host: String) {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try? data.write(to: file(for: host), options: [.atomic, .completeFileProtection])
+        try? data.write(to: file(for: host), options: Store.writing)
     }
 
     static func remove(_ host: String) {

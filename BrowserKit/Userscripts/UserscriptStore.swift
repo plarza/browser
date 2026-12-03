@@ -28,7 +28,7 @@ enum UserscriptStore {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard let data = try? encoder.encode(script) else { return }
-        try? data.write(to: file(script.id), options: [.atomic, .completeFileProtection])
+        try? data.write(to: file(script.id), options: Store.writing)
     }
 
     /// A script's stored values, each as JSON; nil if it has stored none.
@@ -38,7 +38,7 @@ enum UserscriptStore {
 
     static func write(_ values: [String: String], of id: String) {
         guard let data = try? JSONEncoder().encode(values) else { return }
-        try? data.write(to: valuesFile(id), options: [.atomic, .completeFileProtection])
+        try? data.write(to: valuesFile(id), options: Store.writing)
     }
 
     /// The script and its values, off the disk.
