@@ -78,8 +78,6 @@ struct UserscriptsPage: View {
         if scripts.isEmpty {
             ContentUnavailableView {
                 Label("No Userscripts", systemImage: "curlybraces")
-            } description: {
-                Text("Open a .user.js link or file to install one.")
             } actions: {
                 HStack {
                     Button("New Script", action: create).buttonBorderShape(.capsule)

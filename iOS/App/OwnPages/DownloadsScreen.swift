@@ -27,7 +27,7 @@ struct DownloadsScreen: View {
         }
         .overlay {
             if downloads.items.isEmpty {
-                ContentUnavailableView("No Downloads", systemImage: "arrow.down.circle", description: Text("Files you download are kept in Browser’s folder in the Files app."))
+                ContentUnavailableView("No Downloads", systemImage: "arrow.down.circle")
             }
         }
         .toolbar {

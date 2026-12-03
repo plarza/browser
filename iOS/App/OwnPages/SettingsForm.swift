@@ -86,8 +86,6 @@ struct SettingsForm: View {
                              normalise: { Whitelist.normalise([$0]).first }) { preferences.settings.whitelist = $0 }
             } header: {
                 Text("Cookie Whitelist")
-            } footer: {
-                Text("These sites and their subdomains keep one set of cookies, shared by every tab.")
             }
 
             Section {
