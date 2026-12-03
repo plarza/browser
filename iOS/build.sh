@@ -2,7 +2,6 @@
 # Builds the iPhone app on the system's WebKit (see SPEC.md, "iPhone").
 #
 #   iOS/build.sh             debug build for the simulator, into build/ios
-#   iOS/build.sh device      debug build installed on a connected iPhone
 #   iOS/build.sh testflight  release build uploaded to TestFlight (internal testers only)
 #
 # testflight signs and uploads with an App Store Connect key: ASC_KEY_ID and
@@ -19,20 +18,14 @@ simulator)
     -derivedDataPath "$OUT" -quiet build
   echo "$OUT/Build/Products/Debug-iphonesimulator/Browser.app"
   ;;
-device)
-  xcodebuild -project Browser.xcodeproj -scheme Browser -destination 'generic/platform=iOS' \
-    -derivedDataPath "$OUT" -allowProvisioningUpdates -quiet build
-  # The first connected device that isn't one of this Mac's simulators.
-  DEVICE="$(xcrun devicectl list devices --hide-headers --hide-default-columns --columns Identifier --filter "State == 'connected'" 2>/dev/null \
-    | awk '{print $1}' | grep -v -F -f <(xcrun simctl list devices | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}') | head -1 || true)"
-  [ -n "$DEVICE" ] || { echo "No iPhone connected" >&2; exit 1; }
-  xcrun devicectl device install app --device "$DEVICE" "$OUT/Build/Products/Debug-iphoneos/Browser.app"
-  ;;
 testflight)
   ASC_KEY_ID="${ASC_KEY_ID:-JH8H9T3AN9}"
   ASC_ISSUER_ID="${ASC_ISSUER_ID:-570b1823-77bf-407c-b0a6-8b4c726f5741}"
   AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
     -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+  # Exporting, Xcode's rsync starts another from the PATH, and only Apple's understands it: any other (mise's)
+  # fails the export ("Copy failed"). So from here the system's tools come first.
+  export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
   ARCHIVE="$OUT/Browser.xcarchive"
   rm -rf "$ARCHIVE" "$OUT/testflight"
   mkdir -p "$OUT"
@@ -53,7 +46,7 @@ PLIST
     -exportPath "$OUT/testflight" "${AUTH[@]}"
   ;;
 *)
-  echo "usage: iOS/build.sh [simulator|device|testflight]" >&2
+  echo "usage: iOS/build.sh [simulator|testflight]" >&2
   exit 1
   ;;
 esac

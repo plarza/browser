@@ -89,7 +89,7 @@ xcrun simctl install booted build/ios/Build/Products/Debug-iphonesimulator/Brows
 xcrun simctl launch booted network.aza.browser
 ```
 
-`iOS/build.sh device` installs a debug build on a connected iPhone. `iOS/build.sh testflight` archives a Release build and uploads it to TestFlight for internal testers, with the App Store Connect key in `ASC_KEY_ID` and `ASC_ISSUER_ID` (the key at `~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8`). Browser uses WebKit's private API, so TestFlight is as far as it goes: it is never sent to the App Store.
+The iPhone gets builds through TestFlight: `iOS/build.sh testflight` archives a Release build and uploads it to TestFlight for internal testers, with the App Store Connect key in `ASC_KEY_ID` and `ASC_ISSUER_ID` (the key at `~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8`). Browser uses WebKit's private API, so TestFlight is as far as it goes: it is never sent to the App Store.
 
 ## Licence
 
