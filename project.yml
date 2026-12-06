@@ -1,10 +1,12 @@
-# The iPhone app. `xcodegen` turns this into Browser.xcodeproj and
-# Info.plist (neither checked in); iOS/build.sh does that and builds.
+# The Mac and the iPhone apps, on one BrowserKit. `mise run project` turns
+# this into Browser.xcodeproj and iOS/Info.plist (neither checked in);
+# every other mise task does that first.
 name: Browser
 options:
   bundleIdPrefix: network.aza
   deploymentTarget:
     iOS: "26.0"
+    macOS: "26.0"
   createIntermediateGroups: true
 settings:
   base:
@@ -14,39 +16,79 @@ settings:
     DEVELOPMENT_TEAM: H5A6B4L9W8
     CODE_SIGN_STYLE: Automatic
     TARGETED_DEVICE_FAMILY: "1"
-    MARKETING_VERSION: "${VERSION}"
+    MARKETING_VERSION: "0.2.0"
     CURRENT_PROJECT_VERSION: "1"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
+    # Xcode's compilation cache: a clean build, or one after switching
+    # branches, reuses what was compiled before.
+    COMPILATION_CACHE_ENABLE_CACHING: YES
+    SWIFT_ENABLE_EXPLICIT_MODULES: YES
 targets:
-  # Every privacy rule lives here; the Mac's shell stands on the same sources.
+  # Every privacy rule lives here (or in the system WebKit configuration).
+  # Its API has nothing that weakens one. Both apps stand on it.
   BrowserKit:
     type: framework
-    platform: iOS
+    supportedDestinations: [iOS, macOS]
     sources:
-      - path: ../BrowserKit
+      - path: BrowserKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: network.aza.browser.kit
         GENERATE_INFOPLIST_FILE: YES
         SKIP_INSTALL: YES
-  Browser:
+  # The Mac's thin shell: a window, the tabs down the left, one field.
+  # Debug builds carry the end-to-end self-test in Tests/, and are their
+  # own app to macOS (network.aza.browser.debug), with their own WebKit
+  # data: the self-test deletes data stores, and must never reach the real
+  # Browser's.
+  Mac:
     type: application
-    platform: iOS
+    platform: macOS
+    scheme: {}
     dependencies:
       - target: BrowserKit
     sources:
       - path: App
+        excludes: [Info.plist]
+      - path: Tests
+      - path: release/Browser.icon
+        buildPhase: resources
+      - path: release/morning.webp
+        buildPhase: resources
       # The logo, by name, for BrowserKit: its own pages' icon.
-      - path: Assets.xcassets
-      - path: ../release/Browser.icon
+      - path: release/Assets.xcassets
+      - path: release/engines
+        type: folder
         buildPhase: resources
-      - path: ../release/morning.webp
+    settings:
+      base:
+        PRODUCT_NAME: Browser
+        PRODUCT_BUNDLE_IDENTIFIER: network.aza.browser
+        INFOPLIST_FILE: App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: release/Browser.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: Browser
+        ENABLE_HARDENED_RUNTIME: YES
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: network.aza.browser.debug
+  iPhone:
+    type: application
+    platform: iOS
+    scheme: {}
+    dependencies:
+      - target: BrowserKit
+    sources:
+      - path: iOS/App
+      - path: release/Assets.xcassets
+      - path: release/Browser.icon
         buildPhase: resources
-      - path: ../release/engines
+      - path: release/morning.webp
+        buildPhase: resources
+      - path: release/engines
         type: folder
         buildPhase: resources
     info:
-      path: Info.plist
+      path: iOS/Info.plist
       properties:
         CFBundleDisplayName: Browser
         CFBundleShortVersionString: $(MARKETING_VERSION)

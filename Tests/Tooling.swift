@@ -11,7 +11,7 @@ enum Tooling {
     static func prepare() {
         guard OutOfTheWay.enabled || Screenshot.file != nil else { return }
         guard Bundle.main.bundleIdentifier?.hasSuffix(".debug") == true else {
-            NSLog("Browser tooling: refusing to run as \(Bundle.main.bundleIdentifier ?? "?"); build with ./build.sh debug")
+            NSLog("Browser tooling: refusing to run as \(Bundle.main.bundleIdentifier ?? "?"); build with mise run build:mac")
             exit(EXIT_FAILURE)
         }
         SelfTest.prepare()

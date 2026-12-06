@@ -1,0 +1,100 @@
+# Every way Browser is built, tested and shipped: `mise run <task>`
+# (`mise tasks` lists them). The tools come from here too, pinned.
+min_version = "2026.11.0"
+
+[tools]
+xcodegen = "2.49.0"
+"conda:libwebp" = "latest"
+
+[settings]
+# Tasks that don't depend on each other run at once: the Mac and the iPhone
+# build side by side.
+jobs = 4
+
+[tasks.project]
+description = "Browser.xcodeproj from project.yml"
+# --use-cache skips it when neither the spec nor the files it lists changed.
+run = "xcodegen generate --use-cache --quiet"
+
+[tasks."build:mac"]
+description = "Debug build of the Mac app: build/mac/Build/Products/Debug/Browser.app"
+depends = ["project"]
+run = "xcodebuild -project Browser.xcodeproj -scheme Mac -configuration Debug -destination 'platform=macOS,arch=arm64' -derivedDataPath build/mac -quiet build"
+
+[tasks."build:iphone"]
+description = "Debug build of the iPhone app for the simulator: build/iphone/Build/Products/Debug-iphonesimulator/Browser.app"
+depends = ["project"]
+run = "xcodebuild -project Browser.xcodeproj -scheme iPhone -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath build/iphone ARCHS=arm64 -quiet build"
+
+[tasks.build]
+description = "Both apps"
+depends = ["build:mac", "build:iphone"]
+
+[tasks.test]
+shell = "bash -euo pipefail -c"
+description = "The Mac's end-to-end self-test, or one case of it: mise run test -- 'tab list'"
+depends = ["build:mac"]
+usage = 'arg "[case]" help="One case by name"'
+run = '''
+store="$(mktemp -d)"
+trap 'rm -rf "$store"' EXIT
+build/mac/Build/Products/Debug/Browser.app/Contents/MacOS/Browser -browserStore "$store" -browserSelfTest YES \
+  ${usage_case:+-browserSelfTestOnly "$usage_case"}
+'''
+
+[tasks.screenshot]
+shell = "bash -euo pipefail -c"
+description = "README's screenshot, release/screenshot.webp, drawn by a debug build from the tabs in release/screenshot.txt"
+depends = ["build:mac"]
+run = '''
+store="$(mktemp -d)"
+trap 'rm -rf "$store"' EXIT
+build/mac/Build/Products/Debug/Browser.app/Contents/MacOS/Browser -browserStore "$store" -browserScreenshot "$store/shot.png" \
+  -browserScreenshotTabs "$(grep -v '^#' release/screenshot.txt | grep . | paste -sd, -)" \
+  -browserScreenshotPersist https://github.com/plarza -browserScreenshotAppearance light -browserScreenshotFill YES -sidebarWidth 336
+cwebp -quiet -q 80 "$store/shot.png" -o release/screenshot.webp
+'''
+
+[tasks.release]
+shell = "bash -euo pipefail -c"
+description = "The Mac app signed with Developer ID and notarised, as build/release/Browser-<version>.dmg (needs, once: xcrun notarytool store-credentials browser)"
+depends = ["project"]
+env = { PROFILE = "browser" }
+run = '''
+rm -rf build/release build/Browser.xcarchive
+xcodebuild -project Browser.xcodeproj -scheme Mac -configuration Release -destination 'generic/platform=macOS' \
+  -archivePath build/Browser.xcarchive CURRENT_PROJECT_VERSION="$(date -u +%Y%m%d%H%M)" -allowProvisioningUpdates -quiet archive
+xcodebuild -exportArchive -archivePath build/Browser.xcarchive -exportOptionsPlist release/DeveloperID.plist \
+  -exportPath build/release -allowProvisioningUpdates -quiet
+app=build/release/Browser.app
+version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
+ditto -c -k --keepParent "$app" build/release/notarize.zip
+xcrun notarytool submit build/release/notarize.zip --keychain-profile "$PROFILE" --wait
+xcrun stapler staple "$app"
+rm build/release/notarize.zip
+dmg="build/release/Browser-$version.dmg"
+hdiutil create -quiet -volname Browser -srcfolder "$app" -ov -format ULFO "$dmg"
+codesign --sign "$(codesign -dvv "$app" 2>&1 | sed -n 's/^Authority=\(Developer ID Application.*\)/\1/p' | head -1)" --timestamp "$dmg"
+xcrun notarytool submit "$dmg" --keychain-profile "$PROFILE" --wait
+xcrun stapler staple "$dmg"
+rm -rf "$app" build/release/*.plist build/release/*.log
+'''
+
+[tasks.testflight]
+shell = "bash -euo pipefail -c"
+description = "A Release build of the iPhone app, uploaded to TestFlight for internal testers"
+depends = ["project"]
+env = { ASC_KEY_ID = "JH8H9T3AN9", ASC_ISSUER_ID = "570b1823-77bf-407c-b0a6-8b4c726f5741" }
+run = '''
+# Exporting, Xcode's rsync starts another from the PATH, and only Apple's
+# understands it: any other (mise's) fails the export ("Copy failed").
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+auth=(-allowProvisioningUpdates -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
+  -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+rm -rf build/Browser-iPhone.xcarchive build/testflight
+# Each upload needs a higher build number than the last: the time, in UTC.
+xcodebuild -project Browser.xcodeproj -scheme iPhone -configuration Release -destination 'generic/platform=iOS' \
+  -archivePath build/Browser-iPhone.xcarchive CURRENT_PROJECT_VERSION="$(date -u +%Y%m%d%H%M)" "${auth[@]}" -quiet archive
+xcodebuild -exportArchive -archivePath build/Browser-iPhone.xcarchive -exportOptionsPlist release/TestFlight.plist \
+  -exportPath build/testflight "${auth[@]}"
+'''

@@ -1,0 +1,9 @@
+# The tabs in README's screenshot (mise run screenshot), one a line.
+https://aza.network/
+https://github.com/plarza
+https://git.aza.network/
+https://en.wikipedia.org/wiki/Socratic_dialogue
+https://jasonfantl.com/posts/What-is-Entropy/
+https://en.wikipedia.org/wiki/Kolmogorov_complexity
+https://news.ycombinator.com/
+https://www.lesswrong.com/posts/epZLSoNvjW53tqNj9/evolutionary-psychology

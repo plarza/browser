@@ -149,6 +149,6 @@ extension SearchEngine {
 
     /// The engine's picture, which ships with Browser.
     var image: NSImage? {
-        Bundle.main.url(forResource: icon, withExtension: nil, subdirectory: "Engines").flatMap(NSImage.init(contentsOf:))
+        Bundle.main.url(forResource: icon, withExtension: nil, subdirectory: "engines").flatMap(NSImage.init(contentsOf:))
     }
 }

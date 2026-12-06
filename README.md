@@ -45,31 +45,33 @@ Keyboard shortcuts are at `about://help` (⇧⌘/).
 
 ## Build
 
-Requires Apple Silicon, macOS 26 and Xcode 27.
+Requires Apple Silicon, macOS 26, Xcode 27 and [mise](https://mise.jdx.dev). Both apps are one Xcode project, `Browser.xcodeproj`, made from `project.yml` with XcodeGen and not checked in; every task makes it first, and only when the spec or the files in it changed. Xcode's compilation cache is on, so a clean build or one after switching branches reuses what was compiled before.
 
 ```bash
-./build.sh               # release build into build/Browser.app
-./build.sh debug         # debug build
-./build.sh release ship  # Developer ID sign + notarize -> build/release/Browser-<version>.dmg
+mise run build:mac     # debug build: build/mac/Build/Products/Debug/Browser.app
+mise run build:iphone  # debug build for the simulator
+mise run build         # both, side by side
+mise run release       # Developer ID signed and notarised: build/release/Browser-<version>.dmg
 ```
 
-`ship` needs a Developer ID Application certificate and one-time notary setup:
+`release` needs a Developer ID Application certificate and one-time notary setup:
 
 ```bash
 xcrun notarytool store-credentials browser
 ```
 
-Pushing a `v*` tag runs the same build on the Forgejo runner (`.forgejo/workflows/release.yml`). `release/runner.sh <token>` registers this Mac as that runner. Updates are manual.
+The version is `MARKETING_VERSION` in `project.yml`. Pushing a `v*` tag runs `release` on the Forgejo runner (`.forgejo/workflows/release.yml`). `release/runner.sh <token>` registers this Mac as that runner. Updates are manual.
 
 ## Test
 
 The UI self-test only works in debug builds:
 
 ```bash
-build/Browser.app/Contents/MacOS/Browser -browserStore /tmp/browser-test -browserSelfTest YES
+mise run test              # every case, in a throwaway data folder
+mise run test -- 'tab list'  # one case
 ```
 
-It logs PASS/FAIL per check, ends with a count (`Browser self-test: done, N passed, M failed`) and quits, exiting non-zero if any check failed. It refuses to run in anything but a debug build. Every page it loads comes from a web server inside the test, on this Mac, so it needs no internet; each step waits for what it expects rather than a set time. It runs out of the way: no Dock icon, never in front, its window all but transparent and clicks going through it. `-browserSelfTestOnly <case>` runs one case by name (`"tab list"`, `"wipe and Persist"`; an unknown name lists them all). `-browserStore` uses a separate data folder.
+It logs PASS/FAIL per check, ends with a count (`Browser self-test: done, N passed, M failed`) and quits, exiting non-zero if any check failed. It refuses to run in anything but a debug build. Every page it loads comes from a web server inside the test, on this Mac, so it needs no internet; each step waits for what it expects rather than a set time. It runs out of the way: no Dock icon, never in front, its window all but transparent and clicks going through it. Run by hand, `-browserSelfTestOnly <case>` runs one case by name (an unknown name lists them all) and `-browserStore` uses a separate data folder.
 
 The test is in `Tests/`: `SelfTest.swift` runs the cases and counts the checks, `Events.swift` sends keys and the mouse through AppKit's own dispatch, `Pages.swift` loads pages and runs script in them, `TestServer.swift` and `TestSite.swift` are the local site, and the cases are in `Tests/Cases`, a file for each area (the address field, the sidebar, identities, the page area, Browser's own pages, blocking, downloads, userscripts, extensions).
 
@@ -77,19 +79,19 @@ The test is in `Tests/`: `SelfTest.swift` runs the cases and counts the checks, 
 
 ## Screenshot
 
-`release/screenshot.sh` redraws `release/screenshot.webp` (quality 80) from a debug build: the tabs listed in the script load from the internet into a throwaway data folder, and the new tab page is in front. The settings at the top of the script choose the tabs, the Persist tab, light or dark, and Fill. Run it from a terminal that macOS lets record the screen: without that the picture is the one Browser draws itself, with no glass.
+`mise run screenshot` redraws `release/screenshot.webp` (quality 80) from a debug build: the tabs in `release/screenshot.txt` load from the internet into a throwaway data folder, and the new tab page is in front. The task chooses the Persist tab, light or dark, and Fill. Run it from a terminal that macOS lets record the screen: without that the picture is the one Browser draws itself, with no glass.
 
 ## iPhone
 
-The iPhone app is in `iOS/`, on the same BrowserKit; SPEC.md's iPhone section says what it does. Building it needs Xcode and `xcodegen` (`mise use -g xcodegen`): the Xcode project and Info.plist are made from `iOS/project.yml` each time, and aren't checked in.
+The iPhone app is in `iOS/`, on the same BrowserKit; SPEC.md's iPhone section says what it does.
 
 ```bash
-iOS/build.sh               # debug build for the simulator
-xcrun simctl install booted build/ios/Build/Products/Debug-iphonesimulator/Browser.app
+mise run build:iphone
+xcrun simctl install booted build/iphone/Build/Products/Debug-iphonesimulator/Browser.app
 xcrun simctl launch booted network.aza.browser
 ```
 
-The iPhone gets builds through TestFlight: `iOS/build.sh testflight` archives a Release build and uploads it to TestFlight for internal testers, with the App Store Connect key in `ASC_KEY_ID` and `ASC_ISSUER_ID` (the key at `~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8`). Browser uses WebKit's private API, so TestFlight is as far as it goes: it is never sent to the App Store.
+The iPhone gets builds through TestFlight: `mise run testflight` archives a Release build and uploads it to TestFlight for internal testers, with the App Store Connect key at `~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8`. Browser uses WebKit's private API, so TestFlight is as far as it goes: it is never sent to the App Store.
 
 ## Licence
 
@@ -103,4 +105,4 @@ MIT, in `LICENSE`.
 | `App/` | The Mac's shell: window, sidebar, page area, menus, Browser's own pages |
 | `iOS/` | The iPhone's shell: bar, pages, address sheet, tab grid |
 | `Tests/` | End-to-end self-test (cases by area in `Tests/Cases`), its local site, and the debug tooling |
-| `release/` | Info.plist, entitlements, icon, notarization, runner setup |
+| `release/` | Entitlements, icon, asset catalog, export options, runner setup |
