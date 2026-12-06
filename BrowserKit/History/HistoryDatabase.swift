@@ -6,7 +6,9 @@ import Foundation
 /// `visits` has a row for each page: its address, title, visit count, when
 /// it was last visited, its frecency, and the copies of its text that
 /// `Matching` describes. `picks` has what was typed before picking a page
-/// from the list under the address field (see `Picks`).
+/// from the list under the address field (see `Picks`). `openings` has
+/// when each site was gone to on purpose and from which site (see
+/// `Openings`).
 actor HistoryDatabase {
     private let queue = DispatchSerialQueue(label: "Browser.History", qos: .userInitiated)
     private let file: URL
@@ -53,6 +55,14 @@ actor HistoryDatabase {
             uses REAL NOT NULL,
             day REAL NOT NULL,
             PRIMARY KEY(input, url)
+        ) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS openings(
+            site TEXT NOT NULL,
+            slot INTEGER NOT NULL,
+            after TEXT NOT NULL,
+            uses REAL NOT NULL,
+            day REAL NOT NULL,
+            PRIMARY KEY(site, slot, after)
         ) WITHOUT ROWID;
         """)
         return db
@@ -103,11 +113,12 @@ actor HistoryDatabase {
     func remove(_ url: String) {
         db?.run("DELETE FROM visits WHERE url = ?1", [url])
         db?.run("DELETE FROM picks WHERE url = ?1", [url])
+        db?.run("DELETE FROM openings WHERE site NOT IN (SELECT site FROM visits)")
     }
 
     /// Everything goes, and the file shrinks to match.
     func clear() {
-        db?.execute("DELETE FROM visits; DELETE FROM picks; VACUUM;")
+        db?.execute("DELETE FROM visits; DELETE FROM picks; DELETE FROM openings; VACUUM;")
     }
 
     // MARK: Reading

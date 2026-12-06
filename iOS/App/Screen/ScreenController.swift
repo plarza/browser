@@ -184,7 +184,8 @@ final class ScreenController: UIViewController, ScreenActions {
     func edit(_ target: AddressSheetTarget) {
         let tab = target == .current ? browser.selected : nil
         leavePage()
-        sheet.raise(for: tab == nil ? .newTab : .current, address: tab?.url?.absoluteString ?? "")
+        sheet.raise(for: tab == nil ? .newTab : .current, address: tab?.url?.absoluteString ?? "",
+                    after: browser.selected?.url, besides: browser.tabs.compactMap(\.url))
     }
 
     func showSettings() {

@@ -85,7 +85,7 @@ final class PagesController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let step = view.bounds.width + Look.gap
+        let step = view.bounds.width
         before.frame = view.bounds.offsetBy(dx: -step, dy: 0)
         after.frame = view.bounds.offsetBy(dx: step, dy: 0)
         for tab in browser.tabs { inset(tab.webView) }

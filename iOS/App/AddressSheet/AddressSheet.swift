@@ -3,10 +3,13 @@ import SwiftUI
 
 /// What the address sheet holds: the field at its top, and under it pages
 /// from History, looked up as you type. If what's typed isn't an address,
-/// a last row searches for it. Nothing is fetched while typing.
+/// a last row searches for it. Nothing is fetched while typing. For a new
+/// tab, before anything is typed, the sites it's likeliest to go to.
 struct AddressSheet: View {
     /// What the field starts with, selected.
     let address: String
+    /// For a new tab: what shows behind it, and the tabs already open.
+    let newTab: (after: URL?, besides: [URL])?
     let go: (String) -> Void
 
     /// What was actually typed: the field may show more, filled in.
@@ -51,7 +54,10 @@ struct AddressSheet: View {
                 .ignoresSafeArea()
         }
         .task(id: typed) {
-            let looked = await History.shared.complete(typed)
+            var looked = await History.shared.complete(typed)
+            if let newTab, typed.isEmpty {
+                looked.pages = await History.shared.suggestions(after: newTab.after, besides: newTab.besides)
+            }
             if !Task.isCancelled { completion = looked }
         }
     }

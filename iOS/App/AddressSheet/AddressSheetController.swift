@@ -79,12 +79,14 @@ final class AddressSheetController: UIViewController, UIGestureRecognizerDelegat
     // MARK: Up and down
 
     /// Comes up, the field focused: on the tab's address, selected to type
-    /// over, or empty for a new tab.
-    func raise(for target: AddressSheetTarget, address: String) {
+    /// over, or empty for a new tab, which shows the sites it's likeliest
+    /// to go to from the page `after` with `besides` open.
+    func raise(for target: AddressSheetTarget, address: String, after: URL?, besides: [URL]) {
         self.target = target
         view.isHidden = false
         view.layoutIfNeeded()
-        content.rootView = AddressSheet(address: address) { [weak self] text in self?.submit(text) }
+        let newTab = target == .newTab ? (after: after, besides: besides) : nil
+        content.rootView = AddressSheet(address: address, newTab: newTab) { [weak self] text in self?.submit(text) }
         content.view.layoutIfNeeded()
         move.spring(to: 1)
     }

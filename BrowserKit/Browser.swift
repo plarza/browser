@@ -177,6 +177,7 @@ public final class Browser {
         } else {
             // An address counts as typed in History; a search or a bang doesn't.
             let kind: History.Kind = Address.isAddress(text) ? .typed : .link
+            if kind == .typed { History.shared.opened(url, after: selected?.url) }
             if let tab = selected, !inNewTab { tab.load(url, as: kind) } else { newTab(url, as: kind) }
         }
         return result

@@ -47,7 +47,10 @@ public final class History {
 
     private init() {
         let today = Frecency.today()
-        database.write { $0.forgetFadedPicks(today: today) }
+        database.write {
+            $0.forgetFadedPicks(today: today)
+            $0.forgetFadedOpenings(today: today)
+        }
     }
 
     private func change(_ change: @escaping @Sendable (isolated HistoryDatabase) -> Void) {
@@ -101,6 +104,28 @@ public final class History {
         guard !input.isEmpty else { return }
         let today = Frecency.today()
         change { $0.picked(url, after: input, today: today) }
+    }
+
+    // MARK: A new tab
+
+    /// A site gone to on purpose, from the one showing before (nil for none).
+    func opened(_ url: URL, after before: URL?) {
+        guard url.isWeb, let host = url.host?.lowercased() else { return }
+        let site = Matching.site(host)
+        let after = before.flatMap { $0.isWeb ? $0.host?.lowercased() : nil }.map(Matching.site) ?? ""
+        let today = Frecency.today(), slot = Openings.slot(Date())
+        change { $0.opened(site, after: after, slot: slot, today: today) }
+    }
+
+    /// Where a new tab is likeliest to go, opened while `after` shows,
+    /// leaving out the sites of `besides` (the tabs already open): by
+    /// frecency, lifted by the sites usually opened at this hour and from
+    /// this one (see `Openings`). One page a site, its most frecent.
+    public func suggestions(after: URL?, besides: [URL], limit: Int = 8) async -> [Visit] {
+        let site = { (url: URL) in url.isWeb ? url.host.map { Matching.site($0.lowercased()) } : nil }
+        let from = after.flatMap(site) ?? ""
+        let open = Set(besides.compactMap(site))
+        return await database.suggestions(after: from, besides: open, slot: Openings.slot(Date()), limit: limit, today: Frecency.today())
     }
 
     /// An address without its scheme and `www.`, as the field shows and matches it.

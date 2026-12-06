@@ -16,8 +16,6 @@ enum Look {
     static let steppedRadius: CGFloat = 34
     /// How much of the page the bar covers, above the home indicator.
     static let barHeight: CGFloat = 58
-    /// Between the page and the next tab's, swiping between them.
-    static let gap: CGFloat = 12
     static let placeholder = "Search or enter website name"
 
     /// The screen's own corners, so a page leaves and lands as the glass does.

@@ -14,6 +14,7 @@ extension SelfTest {
             Case("a link from another app") { await self.linkFromAnotherApp() },
             Case("a pasted file path") { await self.pastedFilePath() },
             Case("suggestions learn from picks") { await self.suggestionsLearn() },
+            Case("a new tab's suggestions") { await self.newTabSuggestions() },
         ]
     }
 
@@ -190,6 +191,32 @@ extension SelfTest {
         await expect("a page picked after typing more comes first", { suggestions.visits.first?.url == two.absoluteString },
                      "first=\(suggestions.visits.first?.url ?? "none")")
         window.makeFirstResponder(nil)
+    }
+
+    /// A site you usually type in from the one showing comes first from
+    /// there, though visited less; from nowhere, frecency wins; and the
+    /// sites already open are left out.
+    private func newTabSuggestions() async {
+        let here = server.url("/page/one"), other = server.url("/page/two"), elsewhere = server.url("/page/two", on: server.other)
+        let tab = await open(here)
+        for round in 0 ..< 10 {
+            let page = round.isMultiple(of: 2) ? other : here
+            await go(tab, page) { tab.load(page) }
+        }
+        for _ in 0 ..< 2 {
+            await go(tab, here) { tab.load(here) }
+            await go(tab, elsewhere) { browser.go(elsewhere.absoluteString) }
+        }
+        let fromHere = await History.shared.suggestions(after: here, besides: [])
+        check("the site usually typed in from here comes first", fromHere.first?.url == elsewhere.absoluteString,
+              "rows=\(fromHere.map(\.url))")
+        let fromNowhere = await History.shared.suggestions(after: nil, besides: [])
+        check("from nowhere the most frecent site comes first", fromNowhere.first?.url.hasPrefix(server.site + "/") == true,
+              "rows=\(fromNowhere.map(\.url))")
+        check("one page a site", fromNowhere.count == 2, "rows=\(fromNowhere.map(\.url))")
+        let besides = await History.shared.suggestions(after: here, besides: [elsewhere])
+        check("a site already open is left out", besides.map(\.url).allSatisfy { !$0.hasPrefix(server.other) } && besides.count == 1,
+              "rows=\(besides.map(\.url))")
     }
 }
 #endif

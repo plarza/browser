@@ -59,7 +59,7 @@ public final class Favicons {
     /// Browser's own pages use the grey glyph on a transparent background.
     public static let browser: PlatformImage? = {
         #if os(macOS)
-        guard let url = Bundle.main.url(forResource: "B", withExtension: "svg"), let glyph = NSImage(contentsOf: url) else { return nil }
+        guard let glyph = NSImage(named: "B") else { return nil }
         return NSImage(size: NSSize(width: 64, height: 64), flipped: false) { rect in
             glyph.draw(in: rect)
             NSColor(white: 0.56, alpha: 1).setFill()

@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// Dragging the address bar sideways: the next or previous tab comes in
-/// beside the page, 12 pt apart, as in Safari. Letting go past a third of
+/// right beside the page, edge to edge. Letting go past a third of
 /// the way (counting the flick) moves to that tab; at the first or last
 /// tab the page only gives a little.
 final class TabSwipe {
@@ -23,7 +23,7 @@ final class TabSwipe {
     }
 
     /// From one tab's page to the next.
-    private var step: CGFloat { pages.view.bounds.width + Look.gap }
+    private var step: CGFloat { pages.view.bounds.width }
 
     func began() {
         grabbedAt = move.hold()

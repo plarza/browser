@@ -1,9 +1,9 @@
 import BrowserKit
 import SwiftUI
 
-/// Arc's stack of tabs: small pictures of the tabs, slightly turned, the
-/// tab to the left of the one showing at the back and the one showing in
-/// front. A swipe between tabs deals them along with the finger. Tapping
+/// The stack of tabs: small pictures of the tabs, the one showing in
+/// front, the tab to its left peeking out on the left and the tab to its
+/// right on the right, slightly turned. A swipe between tabs deals them along with the finger. Tapping
 /// it opens the grid.
 struct TabStack: View {
     let browser: Browser
@@ -21,7 +21,7 @@ struct TabStack: View {
                     let place = CGFloat(index) - position
                     StackCard(tab: tab, pictures: pictures)
                         .modifier(StackPlace(place: place))
-                        .zIndex(Double(place))
+                        .zIndex(-Double(abs(place)))
                 }
             }
             .frame(width: 50, height: 50)
@@ -54,8 +54,9 @@ private struct StackCard: View {
     }
 }
 
-/// Where a card sits in the stack, by its place: -1 at the back, 0 in
-/// front, and further out either way dealt off, faded away. Anywhere
+/// Where a card sits in the stack, by its place: 0 in front, -1 behind on
+/// the left, 1 behind on the right, and further out either way dealt off,
+/// faded away. Anywhere
 /// between, in between, so the stack follows a finger.
 @Animatable
 private struct StackPlace: ViewModifier {
@@ -65,17 +66,18 @@ private struct StackPlace: ViewModifier {
         let turn: Double, x: CGFloat, y: CGFloat, opacity: Double
     }
 
-    /// At places -2, -1, 0 and 1.
+    /// At places -2, -1, 0, 1 and 2.
     private static let stops = [
-        Stop(turn: -22, x: -9, y: 3, opacity: 0),
-        Stop(turn: -11, x: -4, y: 1.5, opacity: 1),
-        Stop(turn: 6, x: 3, y: -1, opacity: 1),
-        Stop(turn: 17, x: 10, y: -3, opacity: 0),
+        Stop(turn: -24, x: -14, y: 3, opacity: 0),
+        Stop(turn: -12, x: -8, y: 1.5, opacity: 1),
+        Stop(turn: 0, x: 0, y: 0, opacity: 1),
+        Stop(turn: 12, x: 8, y: 1.5, opacity: 1),
+        Stop(turn: 24, x: 14, y: 3, opacity: 0),
     ]
 
     func body(content: Content) -> some View {
-        let along = min(max(place, -2), 1) + 2
-        let lower = min(Int(along), 2)
+        let along = min(max(place, -2), 2) + 2
+        let lower = min(Int(along), 3)
         let from = Self.stops[lower], to = Self.stops[lower + 1]
         let part = along - CGFloat(lower)
         content
