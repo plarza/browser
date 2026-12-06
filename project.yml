@@ -43,6 +43,16 @@ targets:
   # Browser's.
   Mac:
     type: application
+    preBuildScripts:
+      - name: Icons
+        script: "$SRCROOT/scripts/icons.sh"
+        # Script sandboxing reads and writes only what's named here.
+        inputFiles:
+          - $(SRCROOT)/scripts/icons.sh
+          - $(SRCROOT)/release/Browser.icon/icon.json
+          - $(SRCROOT)/release/Browser.icon/Assets/B.svg
+        outputFiles:
+          - $(SRCROOT)/release/icon.png
     platform: macOS
     scheme: {}
     dependencies:
@@ -73,6 +83,16 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: network.aza.browser.debug
   iPhone:
     type: application
+    preBuildScripts:
+      - name: Icons
+        script: "$SRCROOT/scripts/icons.sh"
+        # Script sandboxing reads and writes only what's named here.
+        inputFiles:
+          - $(SRCROOT)/scripts/icons.sh
+          - $(SRCROOT)/release/Browser.icon/icon.json
+          - $(SRCROOT)/release/Browser.icon/Assets/B.svg
+        outputFiles:
+          - $(SRCROOT)/release/icon.png
     platform: iOS
     scheme: {}
     dependencies:
