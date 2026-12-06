@@ -52,13 +52,10 @@ mise run build:mac     # debug build: build/mac/Build/Products/Debug/Browser.app
 mise run build:iphone  # debug build for the simulator
 mise run build         # both, side by side
 mise run release       # Developer ID signed and notarised: build/release/Browser-<version>.dmg
+mise run install       # that, in /Applications
 ```
 
-`release` needs a Developer ID Application certificate and one-time notary setup:
-
-```bash
-xcrun notarytool store-credentials browser
-```
+`release` and `testflight` sign with the App Store Connect key at `~/.appstoreconnect/private_keys/AuthKey_<key ID>.p8` (Xcode's cloud-managed certificates), and `release` notarises with it too, so neither needs a certificate on the Mac. `mise run install` puts the notarised app in `/Applications`.
 
 The version is `MARKETING_VERSION` in `project.yml`. Pushing a `v*` tag runs `release` on the Forgejo runner (`.forgejo/workflows/release.yml`). `release/runner.sh <token>` registers this Mac as that runner. Updates are manual.
 

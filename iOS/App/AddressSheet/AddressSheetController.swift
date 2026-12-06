@@ -18,6 +18,14 @@ final class AddressSheetController: UIViewController, UIGestureRecognizerDelegat
     private let content = UIHostingController(rootView: AddressSheet?.none)
     private var target = AddressSheetTarget.newTab
     private var grabbedAt: CGFloat = 0
+    /// How much of the screen the keyboard covers: the last it said, kept
+    /// for the next time, so the sheet comes up already the right height.
+    private var keyboard: CGFloat = UserDefaults.standard.double(forKey: "keyboardHeight") {
+        didSet { UserDefaults.standard.set(keyboard, forKey: "keyboardHeight") }
+    }
+    /// What shows of the sheet above the keyboard: the field and three and a
+    /// half rows, the half saying there are more.
+    private static let aboveKeyboard: CGFloat = 12 + 52 + 6 + 61 * 3.5
 
     /// How far up the sheet is: 0 away, 1 up.
     private(set) lazy var move = Move(in: view, moving: { [unowned self] in [sheet, behind] }) { [unowned self] in place($0) }
@@ -49,6 +57,8 @@ final class AddressSheetController: UIViewController, UIGestureRecognizerDelegat
         sheet.addSubview(content.view)
         content.didMove(toParent: self)
 
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+
         let pull = UIPanGestureRecognizer(target: self, action: #selector(pulled))
         pull.delegate = self
         sheet.addGestureRecognizer(pull)
@@ -57,12 +67,32 @@ final class AddressSheetController: UIViewController, UIGestureRecognizerDelegat
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         guard !move.isMoving else { return }
-        // The card above shows this much of what stepped back.
-        let top = view.safeAreaInsets.top + 130
+        fit()
+    }
+
+    /// The sheet sits on the keyboard, showing the field and a few rows
+    /// above it; the card above shows the rest of what stepped back.
+    private func fit() {
+        let covered = keyboard > 0 ? keyboard : view.bounds.height * 0.4
+        let top = max(view.safeAreaInsets.top + 130, view.bounds.height - covered - Self.aboveKeyboard)
         card.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: top)
+        let transform = sheet.transform
         sheet.transform = .identity
         sheet.frame = CGRect(x: 0, y: top, width: view.bounds.width, height: view.bounds.height - top)
-        place(move.value)
+        sheet.transform = transform
+        if !move.isMoving { place(move.value) }
+    }
+
+    /// The keyboard's height, once it says: the sheet fits it at once, even
+    /// mid-move, since the move places it by its height.
+    @objc private func keyboardChanged(_ note: Notification) {
+        guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, let window = view.window else { return }
+        let end = view.convert(window.convert(frame, from: nil), from: nil)
+        let height = max(0, view.bounds.maxY - end.minY)
+        // Going away as the sheet does: the height it had stays.
+        guard height > 100, abs(height - keyboard) > 0.5 else { return }
+        keyboard = height
+        fit()
     }
 
     /// The sheet `up` from 0 to 1, and what's behind stepped back by as

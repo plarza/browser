@@ -11,8 +11,11 @@ import UIKit
 /// marker riding the same spring says where the move has got to when a
 /// finger takes hold of it midway.
 final class Move {
-    /// The one spring every move uses: quick and settled, very little bounce.
-    static let duration = 0.34, bounce = 0.08
+    /// The one spring everything uses: Apple's own, with no bounce (what
+    /// SwiftUI's `.smooth` and a spring with no bounce given are), long
+    /// enough to move with the keyboard, which rises on a spring of its
+    /// own as the address sheet does.
+    static let duration = 0.45, bounce = 0.0
     private static let spring = Spring(duration: duration, bounce: bounce)
 
     /// The same spring for what SwiftUI moves, so it keeps step. `velocity`

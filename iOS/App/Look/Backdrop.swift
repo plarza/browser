@@ -84,7 +84,7 @@ final class Frost: UIVisualEffectView {
     var isWanted = true {
         didSet {
             guard isWanted != oldValue else { return }
-            UIView.animate(withDuration: 0.2) { self.shape.alpha = self.isWanted ? self.strength : 0 }
+            UIView.animate(springDuration: Move.duration, bounce: Move.bounce) { self.shape.alpha = self.isWanted ? self.strength : 0 }
         }
     }
 

@@ -41,7 +41,7 @@ struct AddressBar: View {
             .lineLimit(1)
             .id(tab?.id)
             .transition(.blurReplace)
-            .animation(.snappy(duration: 0.26), value: tab?.id)
+            .animation(Move.animation(), value: tab?.id)
     }
 }
 
