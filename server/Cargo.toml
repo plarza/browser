@@ -1,0 +1,16 @@
+[package]
+name = "browser-server"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+aza = { git = "https://github.com/plarza/protocol", rev = "911a7231a262af1fd75aa11f43d7a6da2786b6d2", features = ["client"] }
+anyhow = "1"
+axum = "0.8"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
