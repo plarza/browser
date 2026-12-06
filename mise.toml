@@ -56,29 +56,43 @@ cwebp -quiet -q 80 "$store/shot.png" -o release/screenshot.webp
 '''
 
 [tasks.release]
+description = "The Mac app signed with Developer ID and notarised, as build/release/Browser-<version>.dmg"
 shell = "bash -euo pipefail -c"
-description = "The Mac app signed with Developer ID and notarised, as build/release/Browser-<version>.dmg (needs, once: xcrun notarytool store-credentials browser)"
 depends = ["project"]
-env = { PROFILE = "browser" }
+env = { ASC_KEY_ID = "JH8H9T3AN9", ASC_ISSUER_ID = "570b1823-77bf-407c-b0a6-8b4c726f5741" }
 run = '''
+# The App Store Connect key signs (Xcode's cloud-managed Developer ID
+# certificate, which needs a key with the Admin role) and notarises.
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+key="$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
+auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+notary=(--key "$key" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --wait)
 rm -rf build/release build/Browser.xcarchive
 xcodebuild -project Browser.xcodeproj -scheme Mac -configuration Release -destination 'generic/platform=macOS' \
-  -archivePath build/Browser.xcarchive CURRENT_PROJECT_VERSION="$(date -u +%Y%m%d%H%M)" -allowProvisioningUpdates -quiet archive
+  -archivePath build/Browser.xcarchive CURRENT_PROJECT_VERSION="$(date -u +%Y%m%d%H%M)" "${auth[@]}" -quiet archive
 xcodebuild -exportArchive -archivePath build/Browser.xcarchive -exportOptionsPlist release/DeveloperID.plist \
-  -exportPath build/release -allowProvisioningUpdates -quiet
+  -exportPath build/release "${auth[@]}"
 app=build/release/Browser.app
 version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
 ditto -c -k --keepParent "$app" build/release/notarize.zip
-xcrun notarytool submit build/release/notarize.zip --keychain-profile "$PROFILE" --wait
+xcrun notarytool submit build/release/notarize.zip "${notary[@]}"
 xcrun stapler staple "$app"
-rm build/release/notarize.zip
 dmg="build/release/Browser-$version.dmg"
 hdiutil create -quiet -volname Browser -srcfolder "$app" -ov -format ULFO "$dmg"
-codesign --sign "$(codesign -dvv "$app" 2>&1 | sed -n 's/^Authority=\(Developer ID Application.*\)/\1/p' | head -1)" --timestamp "$dmg"
-xcrun notarytool submit "$dmg" --keychain-profile "$PROFILE" --wait
+xcrun notarytool submit "$dmg" "${notary[@]}"
 xcrun stapler staple "$dmg"
-rm -rf "$app" build/release/*.plist build/release/*.log
+rm -f build/release/notarize.zip build/release/*.plist build/release/*.log
 '''
+
+[tasks.install]
+description = "A Release build of the Mac app, signed for this Mac's team, into /Applications in place of the one there"
+depends = ["project"]
+run = """
+xcodebuild -project Browser.xcodeproj -scheme Mac -configuration Release -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath build/mac -allowProvisioningUpdates -quiet build
+rm -rf /Applications/Browser.app
+ditto build/mac/Build/Products/Release/Browser.app /Applications/Browser.app
+"""
 
 [tasks.testflight]
 shell = "bash -euo pipefail -c"
