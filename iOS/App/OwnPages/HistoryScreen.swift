@@ -11,27 +11,36 @@ struct HistoryScreen: View {
 
     var body: some View {
         List {
-            ForEach(visits, id: \.url) { visit in
-                Button {
-                    if let url = URL(string: visit.url) { open(url) }
-                } label: {
-                    HStack(spacing: 12) {
-                        SiteIcon(url: URL(string: visit.url)).frame(width: 20, height: 20)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(visit.title.isEmpty ? Look.address(visit.url) : visit.title).lineLimit(1)
-                            Text(Look.address(visit.url)).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+            // Another device's open tabs, while nothing is searched for.
+            if query.isEmpty {
+                ForEach(Sync.shared.devices) { device in
+                    Section(device.name) {
+                        ForEach(Array(device.tabs.enumerated()), id: \.offset) { _, tab in
+                            Button { open(tab.url) } label: {
+                                Row(title: tab.title ?? Look.address(tab.url.absoluteString), url: tab.url.absoluteString)
+                            }
+                            .tint(.primary)
                         }
                     }
                 }
-                .tint(.primary)
             }
-            .onDelete { rows in
-                for row in rows { History.shared.remove(visits[row].url) }
-                visits.remove(atOffsets: rows)
+            Section {
+                ForEach(visits, id: \.url) { visit in
+                    Button {
+                        if let url = URL(string: visit.url) { open(url) }
+                    } label: {
+                        Row(title: visit.title.isEmpty ? Look.address(visit.url) : visit.title, url: visit.url)
+                    }
+                    .tint(.primary)
+                }
+                .onDelete { rows in
+                    for row in rows { History.shared.remove(visits[row].url) }
+                    visits.remove(atOffsets: rows)
+                }
             }
         }
         .overlay {
-            if visits.isEmpty {
+            if visits.isEmpty, query.isEmpty ? Sync.shared.devices.isEmpty : true {
                 if query.isEmpty {
                     ContentUnavailableView("No History", systemImage: "clock")
                 } else {
@@ -53,6 +62,22 @@ struct HistoryScreen: View {
         .task(id: Search(query: query, version: History.shared.version)) {
             let found = await History.shared.search(query)
             if !Task.isCancelled { visits = found }
+        }
+    }
+
+    /// A page: its icon, title and address.
+    private struct Row: View {
+        let title: String
+        let url: String
+
+        var body: some View {
+            HStack(spacing: 12) {
+                SiteIcon(url: URL(string: url)).frame(width: 20, height: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).lineLimit(1)
+                    Text(Look.address(url)).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
         }
     }
 

@@ -27,6 +27,7 @@ struct OwnPage: View {
                 .navigationTitle(showing.page.title)
             }
             .id(showing.tab)
+            .azaAccount()
         }
     }
 }

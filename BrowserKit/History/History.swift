@@ -18,6 +18,12 @@ public final class History {
         public var title: String
         /// How many times it was visited.
         public var count = 1
+
+        nonisolated public init(url: String, title: String, count: Int = 1) {
+            self.url = url
+            self.title = title
+            self.count = count
+        }
     }
 
     /// How a page was reached, which sets how much the visit counts.
@@ -41,9 +47,9 @@ public final class History {
     /// Bumped whenever History changes, so a view showing it can keep up.
     /// A lookup made after the bump sees the change: it waits its turn
     /// behind it on the database's queue.
-    public private(set) var version = 0
+    public internal(set) var version = 0
 
-    @ObservationIgnored private let database = HistoryDatabase(Store.url("history.db"))
+    @ObservationIgnored let database = HistoryDatabase(Store.url("history.db"))
 
     private init() {
         let today = Frecency.today()
@@ -146,6 +152,7 @@ public final class History {
     /// The page goes, with what was typed to pick it, and its site's icon
     /// if that was the site's last page.
     public func remove(_ url: String) {
+        noteRemoved(url)
         change { $0.remove(url) }
         // Asked after the change, on the same queue.
         guard let host = URL(string: url)?.host?.lowercased() else { return }
@@ -154,6 +161,7 @@ public final class History {
 
     /// Everything goes: every page, every pick, every icon.
     public func clear() {
+        noteCleared()
         change { $0.clear() }
         Favicons.shared.forgetAll()
     }

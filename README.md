@@ -38,14 +38,15 @@ Browser uses the system WebKit, with normal JavaScript and WebAssembly JIT compi
 - History keeps addresses, titles, visit counts, last-visit times and frecency in SQLite, plus which suggestion you picked for what you typed, for address-bar completion and `about://history`.
 - Safari web extensions from apps in Applications turn on in Settings and run on WebKit's extension engine; their own storage is kept.
 - Userscripts written for Violentmonkey run built in, with its GM_* and GM.* APIs. Opening a `.user.js` link or file offers Install; `about://userscripts` lists them, each with a switch, beside a code editor.
-- No telemetry and no update checks for Browser itself. The only requests Browser makes by itself are the daily filter-list fetch and, at the same time, installed userscripts' update checks.
+- No telemetry and no update checks for Browser itself. The only requests Browser makes by itself are the daily filter-list fetch and, at the same time, installed userscripts' update checks, and, once you sign in with aza, sync with your aza node.
+- aza sync, from Settings: tabs, History, settings and userscripts, end-to-end encrypted on your aza node, each part on or off per device.
 - No proxy or Tor: use a VPN. Browser does not enable WebKit's iCloud Private Relay policy.
 
 Keyboard shortcuts are at `about://help` (⇧⌘/).
 
 ## Build
 
-Requires Apple Silicon, macOS 26, Xcode 27 and [mise](https://mise.jdx.dev). Both apps are one Xcode project, `Browser.xcodeproj`, made from `project.yml` with XcodeGen and not checked in; every task makes it first, and only when the spec or the files in it changed. Xcode's compilation cache is on, so a clean build or one after switching branches reuses what was compiled before.
+Requires Apple Silicon, macOS 27, Xcode 27 and [mise](https://mise.jdx.dev). Both apps are one Xcode project, `Browser.xcodeproj`, made from `project.yml` with XcodeGen and not checked in; every task makes it first, and only when the spec or the files in it changed. Xcode's compilation cache is on, so a clean build or one after switching branches reuses what was compiled before.
 
 ```bash
 mise run build:mac     # debug build: build/mac/Build/Products/Debug/Browser.app
@@ -101,5 +102,7 @@ MIT, in `LICENSE`.
 | `BrowserKit/` | Shared by both apps: tabs, identities, blocker, bangs, history, extensions, userscripts |
 | `App/` | The Mac's shell: window, sidebar, page area, menus, Browser's own pages |
 | `iOS/` | The iPhone's shell: bar, pages, address sheet, tab grid |
+| `Shared/` | Both apps' aza account: sign-in, the Sync section in Settings, and running sync |
+| `server/` | browser.aza.network: where a Mac signs in with aza (Rust; `flake.nix` builds it, `nix/module.nix` runs it) |
 | `Tests/` | End-to-end self-test (cases by area in `Tests/Cases`), its local site, and the debug tooling |
 | `release/` | Entitlements, icon, asset catalog, export options, runner setup |

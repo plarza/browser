@@ -8,13 +8,16 @@ enum Session {
         struct Tab: Codable, Equatable, Sendable {
             var url: URL
             var jar: UUID?
+            /// For the other devices' copies sync shows.
+            var title: String?
         }
 
         var tabs: [Tab] = []
         var selected = 0
     }
 
-    private static var last: Saved?
+    /// The open tabs as last saved.
+    private(set) static var last: Saved?
     /// Writes go in order on a queue of their own, not on the main thread at every navigation.
     private static let disk = DispatchSerialQueue(label: "Browser.Session")
 
@@ -23,7 +26,7 @@ enum Session {
     /// `wait`: until it's on disk, for a shell about to quit.
     static func save(_ tabs: [Tab], selected: Tab?, wait: Bool = false) {
         let own = tabs.filter { !$0.isPopup && $0.url != nil }
-        let saved = Saved(tabs: own.map { Saved.Tab(url: $0.url!, jar: $0.keptIdentity) },
+        let saved = Saved(tabs: own.map { Saved.Tab(url: $0.url!, jar: $0.keptIdentity, title: $0.title.isEmpty ? nil : $0.title) },
                           selected: own.firstIndex { $0 === selected } ?? 0)
         if saved != last {
             last = saved
@@ -33,6 +36,8 @@ enum Session {
     }
 
     static func restore() -> Saved {
-        Store.read(Saved.self, "tabs.json") ?? Saved()
+        let saved = Store.read(Saved.self, "tabs.json") ?? Saved()
+        last = saved
+        return saved
     }
 }

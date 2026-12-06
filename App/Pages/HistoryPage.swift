@@ -50,9 +50,19 @@ struct HistoryPage: View {
                 }
                 .padding(.horizontal, margin + 16)
                 .padding(.vertical, 16)
-                if !model.results.isEmpty {
+                let devices = model.query.isEmpty ? Sync.shared.devices : []
+                if !model.results.isEmpty || !devices.isEmpty {
                     ScrollView {
-                        LazyVStack(spacing: 0) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            // Another device's open tabs, while nothing is searched for.
+                            ForEach(devices) { device in
+                                Text(device.name).font(.headline).padding(.top, 8).padding(.bottom, 4)
+                                ForEach(Array(device.tabs.enumerated()), id: \.offset) { _, tab in
+                                    Row(visit: History.Visit(url: tab.url.absoluteString, title: tab.title ?? ""), open: open, removable: false)
+                                    Divider()
+                                }
+                                Spacer().frame(height: 16)
+                            }
                             ForEach(model.results, id: \.url) { visit in
                                 Row(visit: visit, open: open)
                                 Divider()
@@ -75,6 +85,7 @@ struct HistoryPage: View {
     private struct Row: View {
         let visit: History.Visit
         let open: (URL) -> Void
+        var removable = true
         @State private var hovering = false
 
         var body: some View {
@@ -88,7 +99,7 @@ struct HistoryPage: View {
                 Spacer()
                 Button("Remove") { History.shared.remove(visit.url) }
                     .buttonBorderShape(.capsule)
-                    .opacity(hovering ? 1 : 0)
+                    .opacity(hovering && removable ? 1 : 0)
             }
             .padding(.vertical, 6)
             .contentShape(Rectangle())

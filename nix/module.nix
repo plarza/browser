@@ -13,7 +13,7 @@ in
     package = lib.mkOption { type = lib.types.package; };
     port = lib.mkOption {
       type = lib.types.port;
-      default = 3060;
+      default = 3080;
     };
     slice = lib.mkOption {
       type = lib.types.str;

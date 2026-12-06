@@ -8,6 +8,8 @@ struct SettingsPage: View {
 
     var body: some View {
         Form {
+            SyncSection()
+
             Section("Search Engine") {
                 TextField("Search URL", text: $preferences.settings.searchTemplate, prompt: Text("https://example.com/search?q=%s"))
                     .labelsHidden()

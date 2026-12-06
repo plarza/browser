@@ -38,17 +38,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         waiting = []
         #if DEBUG
         Screenshot.run(shell)
-        // Tooling runs behind whatever is in front, and never takes focus.
+        // Tooling runs behind whatever is in front, and never takes focus,
+        // nor syncs with an account.
         if OutOfTheWay.enabled {
             OutOfTheWay.place(shell)
             return
         }
         #endif
+        AccountSync.shared.start()
         shell.showWindow(nil)
         NSApp.activate()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    /// Back in front: anything another device changed comes in.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        AccountSync.shared.run()
+    }
+
+    /// In the background: what changed here goes out.
+    func applicationDidResignActive(_ notification: Notification) {
+        AccountSync.shared.run()
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
         shell?.browser.save()

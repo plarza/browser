@@ -8,7 +8,7 @@ enum InternalPages {
         switch page {
         case .history: AnyView(HistoryPage { url in browser.selected?.load(url) })
         case .downloads: AnyView(DownloadsPage())
-        case .settings: AnyView(SettingsPage())
+        case .settings: AnyView(NavigationStack { SettingsPage() }.azaAccount())
         case .userscripts: AnyView(UserscriptsPage())
         case .help: AnyView(HelpPage())
         }

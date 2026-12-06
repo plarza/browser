@@ -40,7 +40,7 @@ final class SelfTest {
 
     private var cases: [Case] {
         webKitCases + addressCases + sidebarCases + identityCases + pageCases + ownPageCases
-            + blockingCases + downloadCases + userscriptCases + extensionCases
+            + blockingCases + downloadCases + userscriptCases + extensionCases + syncCases
     }
 
     // MARK: Launch

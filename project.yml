@@ -5,9 +5,18 @@ name: Browser
 options:
   bundleIdPrefix: network.aza
   deploymentTarget:
-    iOS: "26.0"
-    macOS: "26.0"
+    iOS: "27.0"
+    macOS: "27.0"
   createIntermediateGroups: true
+packages:
+  # Sign in with aza, and the account row in Settings.
+  AzaUI:
+    url: https://github.com/plarza/ui
+    from: 0.17.1
+  # The aza client, for sync data.
+  AzaKit:
+    url: https://github.com/plarza/protocol
+    from: 0.5.2
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -57,9 +66,13 @@ targets:
     scheme: {}
     dependencies:
       - target: BrowserKit
+      - package: AzaUI
+      - package: AzaKit
     sources:
       - path: App
         excludes: [Info.plist]
+      # What both apps share above BrowserKit: syncing with the aza account.
+      - path: Shared
       - path: Tests
       - path: release/Browser.icon
         buildPhase: resources
@@ -97,8 +110,11 @@ targets:
     scheme: {}
     dependencies:
       - target: BrowserKit
+      - package: AzaUI
+      - package: AzaKit
     sources:
       - path: iOS/App
+      - path: Shared
       - path: release/Assets.xcassets
       - path: release/Browser.icon
         buildPhase: resources
@@ -145,3 +161,4 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: network.aza.browser
         PRODUCT_NAME: Browser
         ASSETCATALOG_COMPILER_APPICON_NAME: Browser
+        CODE_SIGN_ENTITLEMENTS: iOS/Browser.entitlements

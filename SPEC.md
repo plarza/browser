@@ -115,10 +115,22 @@ Browser uses Safari's user agent and WebKit's existing privacy protections. Fing
 
 Settings is a page, **about://settings** (⌘,), with: where new tabs open (below the current tab, at the top, or at the bottom); what a blank tab shows (a picture, the default or one chosen in Finder; a colour; or blank, the desktop frosted through the window), and whether that fills the whole window behind a frosted sidebar, with sliders for the sidebar's blur and transparency that apply as they move;
 
-1. Search engine (URL template)
-2. Cookie whitelist (domains)
-3. Filter list URLs
-4. Extensions
+1. Sync: Sign in with aza, then Tabs, History, Settings and Userscripts, each on or off for this device
+2. Search engine (URL template)
+3. Cookie whitelist (domains)
+4. Filter list URLs
+5. Extensions
+
+## Sync
+
+Signing in with aza (from Settings only; Browser never asks) syncs through the person's aza node, encrypted so only their devices read it. The app ID is `browser.aza.network`; its server there only hands a Mac its sign-in, since a Mac has no aza app and signs in by scanning a QR code with the phone's. Every five minutes, at launch, and whenever the app comes to the front or leaves it:
+
+- **Tabs**: each device's open tabs and its name. The other devices' show at the top of History. A device not heard from in 30 days is left out.
+- **History**: every page (count, last visit, frecency, title), what was typed before picking each, and the sites gone to on purpose. Two copies merge by taking the larger of each, so merging is the same in any order. A page removed, or History cleared, stays so on every device.
+- **Settings**: every setting, and the new tab picture. A setting changed on this device since the last sync stands over another device's.
+- **Userscripts**: each script with its stored values, and its removal. Changed here since the last sync stands.
+
+Downloads stay on the device that saved them, and so do whitelisted sites' cookies and storage: WebKit can't move a site's storage. Signing out forgets what was synced; the switches stay.
 
 ## Keyboard
 
@@ -131,7 +143,7 @@ Listed at about://help (⇧⌘/), read from the menus. In every dialog, Return c
 - **Source.** The repository is `aza/browser` on `git.aza.network` (Forgejo), mirrored publicly to `github.com/plarza/browser` by a Forgejo push mirror on every push (an SSH deploy key, so Forgejo holds no GitHub token); push to Forgejo only. A `forgejo-runner` in host mode runs on this Mac with the label `macos-arm64`.
 - **Releases.** Pushing a tag builds the app, signs it with the Developer ID, notarizes them, and uploads the DMG to Forgejo Releases.
 - **Updates** are manual: install the new DMG from the release. Browser never checks for updates itself.
-- **Telemetry.** None. The only requests Browser makes on its own are the daily filter-list fetch and, with it, installed userscripts' update checks.
+- **Telemetry.** None. The only requests Browser makes on its own are the daily filter-list fetch and, with it, installed userscripts' update checks, and, once signed in with aza, sync with the person's aza node.
 
 Appearance in Settings offers Light, Dark and System. System is the default and follows macOS, including changes while Browser is open. Browser’s internal pages use the grey logo glyph with no background.
 
@@ -145,7 +157,7 @@ The iPhone app is `iOS/`, a shell of its own on top of BrowserKit, which compile
 
 ### The app
 
-- Called Browser, bundle id `network.aza.browser`, team `H5A6B4L9W8`, iPhone only, portrait only, iOS 26 and later. Icon from `release/Browser.icon`; the default new tab picture is `release/morning.webp`; search engine icons are in `release/engines`.
+- Called Browser, bundle id `network.aza.browser`, team `H5A6B4L9W8`, iPhone only, portrait only, iOS 27 and later. Icon from `release/Browser.icon`; the default new tab picture is `release/morning.webp`; search engine icons are in `release/engines`.
 - Animations run at up to 120 Hz (`CADisableMinimumFrameDurationOnPhone`).
 - Camera and microphone ask every time: "A website asked for the camera. Browser asks you each time." (and the same for the microphone). Saving an image from a page asks for photo library add access.
 - Downloads go to `Downloads` in Browser's own folder in the Files app (file sharing on, opened in place). A name already taken gets " 2", " 3" and so on before its extension. Starting one says "Downloading <name>".
@@ -186,7 +198,8 @@ The iPhone app is `iOS/`, a shell of its own on top of BrowserKit, which compile
 - Tapping the address bar (or New Tab) brings up a glass sheet from the bottom. What's behind steps back into a card above it: scaled to 92% from its top, 36 pt down, its corners rounded. Tapping the card, or pulling the sheet down, puts it away.
 - At the top of the sheet, the field, already focused, with the address selected to type over (New Tab: empty). Under it, pages from History (BrowserKit's completion, looked up as you type). If what's typed isn't an address, a last row searches for it. Nothing is fetched while typing. The list scrolls clear of the keyboard; the keyboard covers whatever is under it, and nothing moves out of its way.
 - Typing more fills in the rest of the most frecent site, selected, as Safari does; deleting never fills back in. Picking a page tells History what was typed.
-- New Tab opens no tab until you go somewhere, so there are no blank tabs.
+- New Tab opens no tab until you go somewhere, so there are no blank tabs. What steps back behind the sheet becomes the new tab page (its picture or colour), and before anything is typed the list holds the sites you're likeliest to go to: frecency, lifted by where you go at this hour on this kind of day and from the site showing, leaving out sites already open.
+- The sheet sits on the keyboard, showing the field and three and a half rows above it; the card above shows the rest.
 
 ### Tab grid
 
@@ -199,7 +212,7 @@ The iPhone app is `iOS/`, a shell of its own on top of BrowserKit, which compile
 
 The point is Safari's smoothness: nothing stutters, nothing flashes, nothing pops.
 
-- One spring for every move: quick and settled, with very little bounce (about 0.34 s), always carrying the finger's speed when a finger lets go. Every move can be grabbed and turned around midway.
+- One spring for every move and fade: Apple's, with no bounce, 0.45 s, long enough to rise with the keyboard; always carrying the finger's speed when a finger lets go. Every move can be grabbed and turned around midway.
 - Moves run in Core Animation, off the main thread, so a page loading never stutters them. SwiftUI and UIKit keep step through `context.animate` in a representable, or `UIView.animate` with a SwiftUI `Animation`.
 - Opening the grid, the page shrinks into its card: scaled to the card's width, cut to its height, its corners going from the screen's own to the card's (22 pt). Coming back, it grows out of the card. The grid fades up behind it, and the bar sinks and fades. With no card to land on, the page shrinks towards the middle and fades.
 - At every handover between the live page and a picture, both look identical.

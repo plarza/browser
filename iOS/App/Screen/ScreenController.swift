@@ -183,7 +183,16 @@ final class ScreenController: UIViewController, ScreenActions {
 
     func edit(_ target: AddressSheetTarget) {
         let tab = target == .current ? browser.selected : nil
+        let wasHome = isHome
         leavePage()
+        // A new tab: what steps back behind the sheet becomes the new tab
+        // page, its picture or colour, as the tab will show until it goes.
+        if target == .newTab, wasHome {
+            let page = NewTabPageView(frame: view.bounds)
+            UIView.transition(with: shrunk, duration: Move.duration, options: .transitionCrossDissolve) { [self] in
+                shrunk.standIn(with: .copy(page))
+            }
+        }
         sheet.raise(for: tab == nil ? .newTab : .current, address: tab?.url?.absoluteString ?? "",
                     after: browser.selected?.url, besides: browser.tabs.compactMap(\.url))
     }
