@@ -169,9 +169,54 @@ public final class Tab: NSObject {
         Task { if let known = await History.shared.title(for: url), self.pending == url { title = known } }
     }
 
-    /// Loads a restored tab's address, if it has one waiting.
+    /// Loads a restored or sleeping tab's address, if it has one waiting.
+    /// A sleeping tab wakes in the identity it slept in.
     public func wake() {
-        if let pending { load(pending, as: .reload) }
+        guard let pending else { return }
+        if isAsleep {
+            isAsleep = false
+            webView = Tab.makeWebView(Engine.configuration(for: identity))
+            attach(replacing: nil, handover: false)
+            resume(pending)
+        } else {
+            load(pending, as: .reload)
+        }
+    }
+
+    // MARK: Sleeping
+
+    /// Let go of its page while out of sight (see `sleep`).
+    public internal(set) var isAsleep = false
+
+    /// What every sleeping tab has for a web view: one, closed, so no
+    /// process, shared by them all.
+    private static let asleep: WKWebView = {
+        let webView = makeWebView(Engine.configuration(for: .fresh()))
+        closePage(webView)
+        return webView
+    }()
+
+    /// Out of sight long enough: the page is let go, and its web content
+    /// process with it, which is nearly all the memory and every bit of CPU
+    /// a tab costs. The tab keeps its identity (cookies and storage stay in
+    /// its session), its address, title and back and forward list; shown
+    /// again, it loads where it was, as Chrome's Memory Saver and Firefox
+    /// for iOS do. Not a tab playing sound, using the camera or microphone,
+    /// loading, or with a popup that shares its page.
+    func sleep() {
+        guard !isAsleep, !isClosed, !isPopup, popups.isEmpty, page == nil, pending == nil, !isLoading,
+              let url, url.isWeb, webView.url != nil,
+              webView.cameraCaptureState == .none, webView.microphoneCaptureState == .none,
+              (webView.value(forKey: "_isPlayingAudio") as? Bool) != true else { return }
+        let old = webView
+        detach(old)
+        view.clear()
+        Tab.closePage(old)
+        // No web view of its own until it wakes: on the iPhone a new one
+        // starts a process at once, loaded or not.
+        webView = Tab.asleep
+        pending = url
+        isAsleep = true
     }
 
     /// Closing destroys the session: the web view goes, and a Persist tab's
@@ -183,7 +228,10 @@ public final class Tab: NSObject {
         dropRetired()
         for popup in popups { popup.close() }
         popups = []
-        detach(webView)
+        if !isAsleep {
+            detach(webView)
+            Tab.closePage(webView)
+        }
         view.clear()
         view.removeFromSuperview()
         opener?.popups.removeAll { $0 === self }
@@ -191,6 +239,15 @@ public final class Tab: NSObject {
     }
 
     // MARK: Web views
+
+    /// Ends a web view's page now, and its process with it, whatever still
+    /// holds the view: what Safari does with a page it lets go. Without it
+    /// the iPhone kept every slept tab's process.
+    static func closePage(_ webView: WKWebView) {
+        typealias Close = @convention(c) (AnyObject, Selector) -> Void
+        guard let (close, name) = webView.privateMethod("_close", as: Close.self) else { return }
+        close(webView, name)
+    }
 
     private static func makeWebView(_ configuration: WKWebViewConfiguration) -> WKWebView {
         let webView = WKWebView(frame: .zero, configuration: configuration)

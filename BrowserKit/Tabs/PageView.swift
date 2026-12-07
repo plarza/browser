@@ -25,13 +25,13 @@ public final class PageView: PlatformView {
         insertSubview(webView, at: 0)
         #endif
         guard let old, old.superview === self else {
-            old?.removeFromSuperview()
+            if let old { PageView.letGo(old) }
             clear()
             return
         }
         // A swipe's picture is already held over the page: that stays, and
         // the page under it has nothing left to show.
-        guard leftBehind.isEmpty else { return old.removeFromSuperview() }
+        guard leftBehind.isEmpty else { return PageView.letGo(old) }
         old.pauseAllMediaPlayback(completionHandler: nil)
         leftBehind.append(old)
     }
@@ -69,13 +69,13 @@ public final class PageView: PlatformView {
             context.duration = 0.15
             top.animator().alphaValue = 0
         } completionHandler: {
-            MainActor.assumeIsolated { top.removeFromSuperview() }
+            MainActor.assumeIsolated { PageView.letGo(top) }
         }
         #else
         UIView.animate(withDuration: 0.15, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
             top.alpha = 0
         } completion: { _ in
-            top.removeFromSuperview()
+            PageView.letGo(top)
         }
         #endif
     }
@@ -83,8 +83,15 @@ public final class PageView: PlatformView {
     /// Everything left behind goes at once.
     func clear() {
         timeout?.cancel()
-        for view in leftBehind { view.removeFromSuperview() }
+        for view in leftBehind { PageView.letGo(view) }
         leftBehind = []
+    }
+
+    /// Off the page for good: a web view's page is closed too, process and
+    /// all (see `Tab.closePage`).
+    private static func letGo(_ view: PlatformView) {
+        view.removeFromSuperview()
+        if let webView = view as? WKWebView { Tab.closePage(webView) }
     }
 
     private func fill(_ view: PlatformView) {

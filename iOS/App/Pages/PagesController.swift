@@ -88,12 +88,12 @@ final class PagesController: UIViewController {
         let step = view.bounds.width
         before.frame = view.bounds.offsetBy(dx: -step, dy: 0)
         after.frame = view.bounds.offsetBy(dx: step, dy: 0)
-        for tab in browser.tabs { inset(tab.webView) }
+        for tab in browser.tabs where tab.webView.superview != nil { inset(tab.webView) }
     }
 
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
-        for tab in browser.tabs { inset(tab.webView) }
+        for tab in browser.tabs where tab.webView.superview != nil { inset(tab.webView) }
     }
 
     // MARK: Showing
@@ -116,7 +116,10 @@ final class PagesController: UIViewController {
             page.insertSubview(tab.view, at: 0)
         }
         let isWeb = tab.map { $0.page == nil && !$0.isBlank } ?? false
-        for case let view as PageView in page.subviews { view.isHidden = view !== tab?.view || !isWeb }
+        for case let view as PageView in page.subviews {
+            view.isHidden = view !== tab?.view || !isWeb
+            if view.isHidden { leaveSoon(view) } else { leaving.removeValue(forKey: ObjectIdentifier(view))?.cancel() }
+        }
         newTabPage.isHidden = !(tab?.isBlank ?? false)
         show(tab?.page, in: tab)
         if let tab, isWeb {
@@ -132,6 +135,25 @@ final class PagesController: UIViewController {
         showNeighbours()
         taking.changed()
         if let from, let tab, copy != nil { tabSwipe.arrived(at: tab, from: from) }
+    }
+
+    /// A page out of sight leaves the window a little after: while it's in
+    /// the window, hidden or not, WebKit takes it for showing and runs it at
+    /// full speed (ten hidden tabs kept nearly two cores busy). Out of it,
+    /// WebKit throttles its timers and lets its process be suspended. Gone
+    /// back to within the few seconds, it's still drawn and shows at once;
+    /// after that, its picture covers it until it has drawn (see `arrive`).
+    private var leaving: [ObjectIdentifier: Task<Void, Never>] = [:]
+
+    private func leaveSoon(_ view: PageView) {
+        let id = ObjectIdentifier(view)
+        guard leaving[id] == nil, view.superview === page else { return }
+        leaving[id] = Task { [weak self, weak view] in
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled, let self, let view else { return }
+            self.leaving[id] = nil
+            if view.isHidden, view.superview === self.page { view.removeFromSuperview() }
+        }
     }
 
     /// A tab shown again can take a moment to draw: until it has, what

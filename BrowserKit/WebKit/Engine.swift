@@ -76,6 +76,15 @@ public enum Engine {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = identity.store
         if let processPool { configuration.setValue(processPool, forKey: "processPool") }
+        // No process until the first load, which then takes the one started
+        // ahead of time. Left to itself the iPhone starts one per web view
+        // as it's made, and a new tab's load waited for it (three seconds in
+        // the simulator); every web view a tab made and let go before
+        // loading started one for nothing.
+        typealias SetFlag = @convention(c) (AnyObject, Selector, Bool) -> Void
+        if let (delay, name) = configuration.privateMethod("_setDelaysWebProcessLaunchUntilFirstLoad:", as: SetFlag.self) {
+            delay(configuration, name, true)
+        }
         configuration.userContentController = Blocker.shared.contentController()
         AuxiliaryClicks.install(in: configuration.userContentController)
         configuration.webExtensionController = Extensions.shared.controller

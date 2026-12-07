@@ -1,6 +1,7 @@
 import AppKit
 import BrowserKit
 import CoreImage
+import ImageIO
 
 /// What a blank tab shows behind nothing: the chosen picture filling the
 /// page, a colour, or the desktop, frosted through the window. With Fill on
@@ -79,9 +80,18 @@ final class NewTabPage: NSView {
         picture.isHidden = settings.newTabPage != .image
         layer?.backgroundColor = settings.newTabPage == .color ? NSColor(hex: settings.newTabColor).cgColor : NSColor.clear.cgColor
         let source = Settings.newTabImageInUse.map { Source(image: $0, version: imageVersion) }
-        if settings.newTabPage == .image, source != shown {
+        // Decoded only while it shows, at the screen's size: a 4K picture
+        // held decoded behind every page was 32 MB for nothing.
+        if settings.newTabPage == .image, !isHidden, source != shown {
             shown = source
-            picture.contents = source.flatMap { NSImage(contentsOf: $0.image) }
+            let pixels = (window?.screen ?? NSScreen.main).map { max($0.frame.width, $0.frame.height) * $0.backingScaleFactor } ?? 3000
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let image = source.flatMap { NewTabPage.decode($0.image, longestSide: pixels) }
+                await MainActor.run {
+                    guard let self, self.shown == source else { return }
+                    self.picture.contents = image
+                }
+            }
         }
         updateTint()
         blurred.isHidden = settings.newTabPage != .image
@@ -119,6 +129,29 @@ final class NewTabPage: NSView {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             tint.backgroundColor = NSColor.textBackgroundColor.withAlphaComponent(alpha).cgColor
         }
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        picture.contents = nil
+        shown = nil
+        if !settings.fill { decoded = nil; blurred.contents = nil; shownBlur = nil }
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        show(Preferences.shared.settings, imageVersion: Preferences.shared.newTabImageVersion)
+    }
+
+    /// The picture no larger than `longestSide` pixels, straight from the
+    /// file at that size (ImageIO never decodes the whole of it).
+    nonisolated private static func decode(_ url: URL, longestSide: CGFloat) -> CGImage? {
+        guard let file = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                        kCGImageSourceThumbnailMaxPixelSize: longestSide,
+                                        kCGImageSourceCreateThumbnailWithTransform: true,
+                                        kCGImageSourceShouldCacheImmediately: true]
+        return CGImageSourceCreateThumbnailAtIndex(file, 0, options as CFDictionary)
     }
 
     override func viewDidChangeEffectiveAppearance() {

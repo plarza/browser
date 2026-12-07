@@ -27,6 +27,55 @@ public final class Browser {
 
     public init() {
         Extensions.shared.browser = self
+        // Short of memory: every tab out of sight lets its page go at once.
+        let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        pressure.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.sleepHidden() }
+        }
+        pressure.activate()
+        self.pressure = pressure
+    }
+
+    // MARK: Sleeping
+
+    /// How long a tab stays out of sight before its page is let go (see
+    /// `Tab.sleep`): long enough that switching back and forth between a
+    /// few tabs never reloads one, short enough that a pile of tabs costs
+    /// little more than the one showing.
+    nonisolated static var sleepAfter: Duration {
+        #if DEBUG
+        let override = UserDefaults.standard.double(forKey: "browserSleepAfter")
+        if override > 0 { return .seconds(override) }
+        #endif
+        return .seconds(5 * 60)
+    }
+
+    @ObservationIgnored private var pressure: DispatchSourceMemoryPressure?
+    @ObservationIgnored private var bedtimes: [UUID: Task<Void, Never>] = [:]
+
+    /// `tab` went out of sight: it sleeps if it stays so.
+    private func schedule(_ tab: Tab) {
+        bedtimes[tab.id]?.cancel()
+        bedtimes[tab.id] = Task { [weak self, weak tab] in
+            try? await Task.sleep(for: Browser.sleepAfter)
+            guard !Task.isCancelled, let self, let tab, self.selected !== tab, self.index(of: tab) != nil else { return }
+            self.bedtimes[tab.id] = nil
+            tab.sleep()
+            Browser.emptyProcessCache()
+        }
+    }
+
+    private func sleepHidden() {
+        for tab in tabs where tab !== selected { tab.sleep() }
+        Browser.emptyProcessCache()
+    }
+
+    /// WebKit keeps the processes of pages it let go for a while, in case
+    /// they're wanted again; a sleeping tab's is what was meant to go.
+    private static func emptyProcessCache() {
+        typealias Clear = @convention(c) (AnyObject, Selector) -> Void
+        guard let pool = Engine.processPool, let (clear, name) = pool.privateMethod("_clearWebProcessCache", as: Clear.self) else { return }
+        clear(pool, name)
     }
 
     // MARK: Launch
@@ -84,7 +133,8 @@ public final class Browser {
         }
         Extensions.shared.didOpen(tab)
         if let url { tab.load(url, as: kind) }
-        if shouldSelect { select(tab) }
+        // Opened behind: it sleeps if it's never looked at.
+        if shouldSelect { select(tab) } else { schedule(tab) }
         return tab
     }
 
@@ -97,6 +147,8 @@ public final class Browser {
         guard index(of: tab) != nil else { return }
         let previous = selected
         selected = tab
+        bedtimes.removeValue(forKey: tab.id)?.cancel()
+        if let previous, previous !== tab { schedule(previous) }
         tab.wake()
         if previous !== tab { Extensions.shared.didActivate(tab, previous: previous) }
     }
@@ -107,6 +159,7 @@ public final class Browser {
         if let url = tab.url, !tab.isPopup { closed.append(url) }
         for popup in tab.popups { close(popup) }
         tab.close()
+        bedtimes.removeValue(forKey: tab.id)?.cancel()
         tabs.removeAll { $0 === tab }
         Extensions.shared.didClose(tab)
         guard selected === tab else { return }

@@ -87,6 +87,14 @@ extension Tab {
         start(request, as: move)
     }
 
+    /// A sleeping tab's page loaded again, in the web view and identity it
+    /// already has: no wipe, and its place in back and forward stays.
+    func resume(_ url: URL) {
+        self.pending = nil
+        loading.visit = .reload
+        start(URLRequest(url: url), as: .reload)
+    }
+
     private func start(_ request: URLRequest, as move: BackForwardList.Move) {
         loading.move = move
         loading.expected = true

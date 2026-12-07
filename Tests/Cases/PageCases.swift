@@ -8,6 +8,7 @@ import WebKit
 extension SelfTest {
     var pageCases: [Case] {
         [
+            Case("a hidden tab sleeps") { await self.hiddenTabSleeps() },
             Case("page alert") { await self.pageAlert() },
             Case("back and forward") { await self.backAndForward() },
             Case("a new tab shows nothing of another") { await self.newTabShowsNothingOfAnother() },
@@ -224,6 +225,27 @@ extension SelfTest {
         await expect("hiding the sidebar takes its glass with it", { page.glassWidth == 0 })
         key("s")
         await expect("…and showing it brings the glass back", { page.glassWidth == shell.sidebar.width })
+    }
+
+    /// Out of sight long enough, a tab lets its page go, process and all,
+    /// and comes back where it was, in the same identity, when shown.
+    private func hiddenTabSleeps() async {
+        UserDefaults.standard.set(1.0, forKey: "browserSleepAfter")
+        defer { UserDefaults.standard.removeObject(forKey: "browserSleepAfter") }
+        let page = server.url("/page/one")
+        let first = await open(page)
+        run(first, "document.cookie = 'kept=yes; path=/'")
+        _ = await js(first, "document.cookie")
+        _ = await open(server.url("/page/two"))
+        await expect("a tab out of sight sleeps", seconds: 10, { first.isAsleep })
+        check("…its page and process let go, its address and title kept",
+              first.webView.url == nil && first.url == page && !first.title.isEmpty,
+              "url=\(first.url?.absoluteString ?? "nil") webView=\(first.webView.url?.absoluteString ?? "nil")")
+        browser.select(first)
+        await expect("shown again, it loads where it was", { !first.isAsleep && first.webView.url == page && !first.isLoading })
+        let cookie = await js(first, "document.cookie") as? String
+        check("…in the identity it had: its cookie is still there", cookie?.contains("kept=yes") == true, "cookie=\(cookie ?? "nil")")
+        check("…and nothing new in back and forward", !first.canGoForward, "")
     }
 }
 #endif

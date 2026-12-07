@@ -34,6 +34,20 @@ extension SelfTest {
         let shown = await js(plain, "getComputedStyle(document.querySelector('.sponsor')).display", in: .page) as? String
         check("…and not on another site", shown == "block", "display=\(shown ?? "nil")")
         check("a site the rule doesn't name runs it not", untouched == #"{"ads":1,"content":2}"#, "pruned=\(untouched ?? "nil")")
+
+        // Fetched again and unchanged: nothing is compiled, and the rules stay.
+        let before = Blocker.shared.lastFetched
+        let began = ContinuousClock.now
+        Blocker.shared.refresh(force: true)
+        await expect("lists fetched again unchanged are taken as they are, not compiled again", seconds: 60, {
+            !Blocker.shared.isRefreshing && Blocker.shared.lastFetched != before
+        })
+        let took = ContinuousClock.now - began
+        check("…in moments, with every rule still in force", took < .seconds(3) && Blocker.shared.ruleCount >= TestSite.ruleCount,
+              "took=\(took) rules=\(Blocker.shared.ruleCount)")
+        let again = await open(server.url("/page/one"))
+        let still = await js(again, "fetch('/ad-banner.js').then(() => 'loaded', () => 'blocked')", in: .page, awaiting: true) as? String
+        check("…and still blocking", still == "blocked", "fetch=\(still ?? "no answer")")
     }
 }
 #endif

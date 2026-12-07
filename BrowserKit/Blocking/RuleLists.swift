@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import WebKit
 
@@ -8,13 +9,23 @@ final class RuleLists {
     private var lists: [WKContentRuleList] = []
     private let controllers = NSHashTable<WKUserContentController>.weakObjects()
 
-    private static let baseID = "browser-base"
-    private static func filtersID(_ number: Int) -> String { "browser-filters-\(number)" }
+    /// Each list is named by what it holds, so one compiled before, by
+    /// this launch or an earlier one, is taken from the store rather than
+    /// compiled again: WebKit's compiler is the slowest thing Browser runs.
+    private static func id(_ kind: String, _ json: String) -> String {
+        "browser-\(kind)-" + SHA256.hash(data: Data(json.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
 
-    /// How many lists the filter lists last compiled into.
-    private var filtersCount: Int {
-        get { Store.read(Int.self, "filters-lists.json") ?? 0 }
+    /// The filter lists' names, as last compiled.
+    private var filterIDs: [String] {
+        get { Store.read([String].self, "filters-lists.json") ?? [] }
         set { Store.write(newValue, "filters-lists.json") }
+    }
+
+    /// The list named `id`, from the store, or compiled from `json` into it.
+    private func list(_ id: String, _ json: String) async throws -> WKContentRuleList? {
+        if let stored = try? await store?.contentRuleList(forIdentifier: id) { return stored }
+        return try await store?.compileContentRuleList(forIdentifier: id, encodedContentRuleList: json)
     }
 
     init() {
@@ -35,35 +46,36 @@ final class RuleLists {
     /// At launch: the built-in list, then the filter lists as they were
     /// last compiled, with nothing fetched.
     func load() async {
-        if let json = try? ContentRule.encode(BaseList.rules),
-           let base = try? await store?.compileContentRuleList(forIdentifier: RuleLists.baseID, encodedContentRuleList: json) {
-            install(base)
+        var keep: [String] = []
+        if let json = try? ContentRule.encode(BaseList.rules) {
+            let id = RuleLists.id("base", json)
+            if let base = try? await list(id, json) {
+                install(base)
+                baseID = id
+                keep.append(id)
+            }
         }
-        let count = filtersCount
-        for number in 0 ..< count {
-            if let list = try? await store?.contentRuleList(forIdentifier: RuleLists.filtersID(number)) { install(list) }
+        for id in filterIDs {
+            if let list = try? await store?.contentRuleList(forIdentifier: id) { install(list) }
         }
-        await removeStale(keeping: count)
+        await removeStale(keeping: Set(keep + filterIDs))
     }
+
+    private var baseID: String?
 
     /// Puts newly compiled filter lists, each as its JSON, in place of the
     /// ones in force.
     func replaceFilters(with encoded: [String]) async throws {
-        guard let store else { return }
         var compiled: [WKContentRuleList] = []
-        for (number, json) in encoded.enumerated() {
-            if let list = try await store.compileContentRuleList(forIdentifier: RuleLists.filtersID(number), encodedContentRuleList: json) {
-                compiled.append(list)
-            }
+        for json in encoded {
+            if let list = try await list(RuleLists.id("filters", json), json) { compiled.append(list) }
         }
-        // Swap the whole set at once, and drop lists the new set no
-        // longer has.
-        for number in encoded.count ..< max(encoded.count, filtersCount) {
-            remove(RuleLists.filtersID(number))
-            try? await store.removeContentRuleList(forIdentifier: RuleLists.filtersID(number))
-        }
+        // Swap the whole set at once, and drop lists the new set no longer has.
+        let ids = compiled.compactMap(\.identifier)
+        for old in filterIDs where !ids.contains(old) { remove(old) }
         compiled.forEach(install)
-        filtersCount = encoded.count
+        filterIDs = ids
+        await removeStale(keeping: Set(ids + [baseID].compactMap { $0 }))
     }
 
     private func install(_ list: WKContentRuleList) {
@@ -80,9 +92,8 @@ final class RuleLists {
     }
 
     /// Compiled lists from an older set, or an older name, take up disk.
-    private func removeStale(keeping count: Int) async {
+    private func removeStale(keeping current: Set<String>) async {
         guard let store else { return }
-        let current = Set([RuleLists.baseID] + (0 ..< count).map(RuleLists.filtersID))
         for identifier in await store.availableIdentifiers() ?? [] where !current.contains(identifier) {
             try? await store.removeContentRuleList(forIdentifier: identifier)
         }

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 import WebKit
@@ -25,7 +26,7 @@ public final class Blocker {
 
     /// Raised when the same lists compile into different rules, so lists
     /// compiled by an older Browser are compiled again at launch.
-    private static let format = 3
+    private static let format = 4
 
     private init() {
         lastFetched = Store.read(Date.self, "filters-fetched.json")
@@ -68,6 +69,16 @@ public final class Blocker {
         }
     }
 
+    /// What the fetched lists say, in short.
+    nonisolated private static func fingerprint(_ lists: [FilterList]) -> String {
+        var hash = SHA256()
+        for list in lists {
+            hash.update(data: Data(list.url.absoluteString.utf8))
+            hash.update(data: Data(list.text.utf8))
+        }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
     private static var filterLists: [URL] {
         Preferences.shared.settings.filterLists.compactMap(URL.init(string:))
     }
@@ -75,6 +86,18 @@ public final class Blocker {
     private func update(from urls: [URL]) async {
         let fetched = await FilterList.fetch(urls)
         guard !fetched.isEmpty else { trouble = "Couldn't fetch any filter list."; return }
+        // The same lists as last time, compiled by this Browser: nothing to
+        // compile. Most days most lists haven't changed, and compiling them
+        // all is half a minute of a whole core.
+        let source = await Task.detached { Blocker.fingerprint(fetched) }.value
+        if source == Store.read(String.self, "filters-source.json"), Store.read(Int.self, "filters-format.json") == Blocker.format,
+           fetched.count == urls.count {
+            let now = Date()
+            lastFetched = now
+            Store.write(now, "filters-fetched.json")
+            trouble = nil
+            return
+        }
         do {
             // Off the main actor: several hundred thousand lines.
             let compiled = try await Task.detached { try FilterCompiler.compile(fetched) }.value
@@ -87,6 +110,7 @@ public final class Blocker {
             lastFetched = now
             Store.write(now, "filters-fetched.json")
             Store.write(Blocker.format, "filters-format.json")
+            Store.write(source, "filters-source.json")
             Store.write(compiled.ruleCount, "filters-rules.json")
         } catch {
             trouble = "Compiling the filter lists failed: \(error.localizedDescription)"
