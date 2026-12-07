@@ -1,0 +1,17 @@
+{
+  "byProcess" : {
+    "Browser" : 74.799999999999997,
+    "com.apple.WebKit.GPU" : 55.100000000000001,
+    "com.apple.WebKit.Networking" : 48.100000000000001,
+    "com.apple.WebKit.WebContent" : 1516.5
+  },
+  "date" : "2026-12-06T09:54:31Z",
+  "footprint" : 1694.5999999999999,
+  "idleCPU" : 1.8576999999999999,
+  "launch" : 1.6160000000000001,
+  "open" : 19.283999999999999,
+  "peak" : 1694.5999999999999,
+  "platform" : "iphone",
+  "processes" : 14,
+  "tabs" : 10
+}

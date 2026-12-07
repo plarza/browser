@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Bench page</title>
+<style>
+  body { font: 16px -apple-system, sans-serif; margin: 0; }
+  header { position: sticky; top: 0; background: #fff8; backdrop-filter: blur(8px); padding: 12px; }
+  .card { margin: 12px; padding: 12px; border-radius: 12px; box-shadow: 0 2px 8px #0002; }
+  .spin { width: 24px; height: 24px; border: 3px solid #08f; border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+<!-- A page as busy as an ordinary news or social page: a big DOM, a CSS
+     animation, a timer and an animation frame loop that keep running, a few
+     megabytes of script heap, and images. -->
+<header><div class="spin"></div><span id="clock">0</span></header>
+<main id="main"></main>
+<script>
+  const main = document.getElementById('main');
+  const keep = [];
+  for (let i = 0; i < 400; i++) {
+    const card = document.createElement('article');
+    card.className = 'card';
+    card.innerHTML = `<h2>Story ${i}</h2><p>${'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(6)}</p>` +
+      `<img width=64 height=64 src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><rect width='64' height='64' fill='hsl(${i * 7},70%,60%)'/></svg>">`;
+    main.appendChild(card);
+    keep.push(new Array(2000).fill(i));
+  }
+  let ticks = 0;
+  setInterval(() => { document.getElementById('clock').textContent = ++ticks; }, 100);
+  (function frame() { keep[ticks % keep.length][0]++; requestAnimationFrame(frame); })();
+</script>

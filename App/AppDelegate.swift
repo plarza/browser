@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         SelfTest.start(shell)
         Probe.run(shell)
+        Bench.run(shell.browser)
         #endif
         shell.browser.restore()
         waiting.forEach(shell.open)

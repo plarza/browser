@@ -112,3 +112,27 @@ xcodebuild -project Browser.xcodeproj -scheme iPhone -configuration Release -des
 xcodebuild -exportArchive -archivePath build/Browser-iPhone.xcarchive -exportOptionsPlist release/TestFlight.plist \
   -exportPath build/testflight "${auth[@]}"
 '''
+
+# The benchmark (bench/run.swift says what it measures): a debug build, for
+# its tooling, optimised as a release build is. Results go to bench/results.
+[tasks."bench:mac"]
+description = "Benchmark the Mac app: launch, opening 10 busy tabs, then idle CPU and memory of Browser and its WebKit processes"
+shell = "bash -euo pipefail -c"
+depends = ["project"]
+run = '''
+xcodebuild -project Browser.xcodeproj -scheme Mac -configuration Debug -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath build/bench-mac SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule GCC_OPTIMIZATION_LEVEL=s -quiet build
+mkdir -p bench/results
+swift bench/run.swift mac build/bench-mac/Build/Products/Debug/Browser.app "bench/results/mac-$(git rev-parse --short HEAD).json"
+'''
+
+[tasks."bench:iphone"]
+description = "Benchmark the iPhone app in the booted simulator, the same way; open the app when it says so"
+shell = "bash -euo pipefail -c"
+depends = ["project"]
+run = '''
+xcodebuild -project Browser.xcodeproj -scheme iPhone -configuration Debug -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath build/bench-iphone ARCHS=arm64 SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule GCC_OPTIMIZATION_LEVEL=s -quiet build
+mkdir -p bench/results
+swift bench/run.swift iphone build/bench-iphone/Build/Products/Debug-iphonesimulator/Browser.app "bench/results/iphone-$(git rev-parse --short HEAD).json"
+'''

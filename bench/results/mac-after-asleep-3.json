@@ -1,0 +1,19 @@
+{
+  "byProcess" : {
+    "Browser" : 53.899999999999999,
+    "com.apple.audio.SandboxHelper" : 5.0999999999999996,
+    "com.apple.WebKit.GPU" : 11.5,
+    "com.apple.WebKit.Networking" : 5.7000000000000002,
+    "com.apple.WebKit.WebContent" : 126.40000000000001,
+    "SetStoreUpdateService" : 2.1000000000000001
+  },
+  "date" : "2026-12-06T10:44:31Z",
+  "footprint" : 204.69999999999999,
+  "idleCPU" : 0.056500000000000002,
+  "launch" : 0.189,
+  "open" : 0.91900000000000004,
+  "peak" : 1017.1,
+  "platform" : "mac",
+  "processes" : 7,
+  "tabs" : 10
+}

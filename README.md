@@ -25,6 +25,7 @@ Browser uses the system WebKit, with normal JavaScript and WebAssembly JIT compi
 - Persist (⌘I) keeps a tab's identity until the tab closes, across relaunches.
 - Domains on the cookie whitelist keep one jar on disk, shared by all tabs.
 - `window.open` popups (sign-in, 3-D Secure) share their opener's identity and close with it; links opened in a new tab start fresh.
+- A tab not shown for five minutes sleeps: its web process goes and it reloads when shown. Under memory pressure every hidden tab sleeps at once.
 - The user agent is Safari's for the installed macOS.
 - HTTPS-only: plain HTTP is upgraded, with a one-load fallback page if the site has no HTTPS. Loopback (`localhost`) is left alone.
 - Tracking parameters (`utm_*`, `fbclid`, `gclid` and others) are removed from every navigation.
@@ -74,6 +75,15 @@ It logs PASS/FAIL per check, ends with a count (`Browser self-test: done, N pass
 The test is in `Tests/`: `SelfTest.swift` runs the cases and counts the checks, `Events.swift` sends keys and the mouse through AppKit's own dispatch, `Pages.swift` loads pages and runs script in them, `TestServer.swift` and `TestSite.swift` are the local site, and the cases are in `Tests/Cases`, a file for each area (the address field, the sidebar, identities, the page area, Browser's own pages, blocking, downloads, userscripts, extensions).
 
 `-browserShots <folder>` has the app draw its own window into PNGs at each step (nothing is captured from the screen). The pictures are the window server's own picture of Browser's window; where macOS hasn't given the process leave to record the screen, Browser draws its window's layers itself, which shows everything but the system's glass and frost. `-browserProbe <url> -browserProbeOut <file>` writes a page's text before and after a wipe; it's used for CreepJS. With `-browserProbeScript <js>` it writes what that expression gives in the page instead, once the filter lists are compiled (for checking YouTube's ads are gone). The probe runs out of the way like the self-test, and quits when it is done. These are in `Tests/Shots.swift`, `Tests/Screenshot.swift` and `Tests/Probe.swift`.
+
+## Benchmark
+
+```bash
+mise run bench:mac     # launch, 10 busy tabs opened, then 30 s idle: CPU and memory of Browser and its WebKit processes
+mise run bench:iphone  # the same in the booted simulator
+```
+
+Each builds an optimised debug build, runs it on a local page (`bench/site`) and writes `bench/results/<platform>-<commit>.json`. `BENCH_ARGS` passes launch arguments, such as `-browserSleepAfter 5` for tabs that sleep after five seconds.
 
 ## Screenshot
 

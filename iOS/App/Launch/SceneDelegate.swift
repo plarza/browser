@@ -19,6 +19,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         for activity in options.userActivities { take(activity) }
         for link in options.urlContexts.map(\.url) where SceneDelegate.isWeb(link) && !Account.shared.receive(link) { browser.open(link) }
 
+        #if DEBUG
+        Bench.run(browser)
+        #endif
         let window = UIWindow(windowScene: scene)
         window.rootViewController = screen
         window.makeKeyAndVisible()
