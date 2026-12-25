@@ -117,8 +117,8 @@ final class Sidebar: Surface {
     /// `away` points off to the left, the page and the traffic lights with it.
     private func place(away: CGFloat) {
         leading?.constant = -away
+        // It slides and doesn't fade: fading twenty rows as one costs more than all the rest of the frame.
         let left = 1 - away / width
-        alphaValue = left
         for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window?.standardWindowButton(kind)?.alphaValue = left }
         onResize()
         window?.contentView?.layoutSubtreeIfNeeded()
