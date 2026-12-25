@@ -11,6 +11,8 @@ options:
 packages:
   # Sign in with aza, and the account row in Settings. Unpacked by Libraries/deps.sh until it's published.
   AzaUI: { path: Libraries/.deps/ui }
+  # The list history is drawn with.
+  AzaList: { path: Libraries/.deps/list }
   # `mise run libraries`: Browser's own core, aza-sync, aza-store and AzaKit in one library. The
   # folder's name makes it AzaUI's AzaKit too.
   Libraries: { path: Libraries/Apple/protocol }
@@ -76,6 +78,7 @@ targets:
     dependencies:
       - target: BrowserKit
       - package: AzaUI
+      - package: AzaList
       - package: Libraries
         products: [AzaKit, AzaStore, AzaSync, BrowserCore]
     sources:
@@ -121,6 +124,7 @@ targets:
     dependencies:
       - target: BrowserKit
       - package: AzaUI
+      - package: AzaList
       - package: Libraries
         products: [AzaKit, AzaStore, AzaSync, BrowserCore]
     sources:
@@ -162,6 +166,11 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         # Only HTTPS from the system's own stack: nothing for export rules to cover.
         ITSAppUsesNonExemptEncryption: false
+        # Pages may load over HTTP, once he says so (Browser tries HTTPS first); the app's own requests may not.
+        NSAppTransportSecurity: { NSAllowsArbitraryLoadsInWebContent: true }
+        # The filter lists' daily update, while the iPhone charges.
+        BGTaskSchedulerPermittedIdentifiers: [network.aza.browser.filters]
+        UIBackgroundModes: [processing]
         # Links from other apps.
         CFBundleURLTypes:
           - CFBundleURLName: Web address

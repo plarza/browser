@@ -49,7 +49,7 @@ extension SelfTest {
         editor?.selectAll(nil)
         await type("localh")
         await expect("typing fills in the rest of a visited site's name", {
-            editor?.string == "localhost" && editor?.selectedRange() == NSRange(location: 6, length: 3)
+            editor?.string == "localhost:\(server.port)" && editor?.selectedRange() == NSRange(location: 6, length: 4 + "\(server.port)".count)
         }, "text=\(editor?.string ?? "nil") selection=\(editor?.selectedRange() ?? NSRange())")
         await type("\u{7f}")
         check("Delete removes what was filled in", editor?.string == "localh", "text=\(editor?.string ?? "nil")")

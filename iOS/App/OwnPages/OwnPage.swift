@@ -11,6 +11,8 @@ struct OwnPage: View {
 
     let showing: Showing?
     let browser: Browser
+    /// One of Browser's own pages, wherever it shows.
+    let show: (InternalPage) -> Void
 
     var body: some View {
         if let showing {
@@ -19,9 +21,10 @@ struct OwnPage: View {
                     switch showing.page {
                     case .history: HistoryScreen { browser.selected?.load($0) }
                     case .downloads: DownloadsScreen()
-                    case .settings: SettingsForm()
+                    // Settings has one door, the picture over the grid: the screen opens it and leaves this tab (`ScreenController`).
+                    case .settings: Color.clear
                     case .userscripts: UserscriptsScreen()
-                    case .help: HelpScreen { browser.show($0) }
+                    case .help: HelpScreen { show($0) }
                     }
                 }
                 .navigationTitle(showing.page.title)

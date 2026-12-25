@@ -1,4 +1,6 @@
+import AzaUI
 import BrowserKit
+import SwiftUI
 import UIKit
 
 /// The one window: the tabs come back, the screen shows them, and links
@@ -6,7 +8,8 @@ import UIKit
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     private var screen: ScreenController?
-    private var appearance: Observer?
+    private var theme: ThemeSync?
+    private var tint: Observer?
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
@@ -26,14 +29,9 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
         self.screen = screen
-        // Light, Dark or System, for the whole app.
-        appearance = Observer { [weak window] in
-            window?.overrideUserInterfaceStyle = switch Preferences.shared.settings.appearance {
-            case .system: .unspecified
-            case .light: .light
-            case .dark: .dark
-            }
-        }
+        theme = ThemeSync()
+        tint = Observer { [weak window] in window?.tintColor = UIColor(Appearance.shared.tint) }
+        NewTabPageView.prepare()
     }
 
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
@@ -68,6 +66,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     private func keep() {
         screen?.browser.save()
+        screen?.keepPictures()
         Userscripts.shared.flush()
     }
 

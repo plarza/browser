@@ -1,3 +1,4 @@
+import AzaUI
 import SwiftUI
 import UIKit
 
@@ -11,17 +12,14 @@ import UIKit
 /// marker riding the same spring says where the move has got to when a
 /// finger takes hold of it midway.
 final class Move {
-    /// The one spring everything uses: Apple's own, with no bounce (what
-    /// SwiftUI's `.smooth` and a spring with no bounce given are), long
-    /// enough to move with the keyboard, which rises on a spring of its
-    /// own as the address sheet does.
-    static let duration = 0.45, bounce = 0.0
+    /// AzaUI's spring for what travels, for the layers it can't reach itself.
+    static let duration = Springs.move.duration, bounce = Springs.move.bounce
     private static let spring = Spring(duration: duration, bounce: bounce)
 
     /// The same spring for what SwiftUI moves, so it keeps step. `velocity`
     /// is the finger's, as a fraction of the way left to go per second.
     static func animation(velocity: CGFloat = 0) -> Animation {
-        .interpolatingSpring(duration: duration, bounce: bounce, initialVelocity: velocity)
+        velocity == 0 ? Motion.move.animation : .interpolatingSpring(Motion.move.spring, initialVelocity: velocity) // aza: `released` for a speed that's already a fraction of the way
     }
 
     /// Where the move is, or where its spring is taking it.
@@ -56,7 +54,7 @@ final class Move {
     }
 
     /// How fast the spring is carrying it right now, per second.
-    private var speed: CGFloat {
+    var speed: CGFloat {
         guard let spring else { return 0 }
         return Move.spring.velocity(target: spring.to - spring.from, initialVelocity: spring.velocity, time: CACurrentMediaTime() - spring.began)
     }
@@ -80,12 +78,12 @@ final class Move {
 
     /// Carried to `target` by the spring, from wherever it shows now, at
     /// `velocity` (the finger's, per second) or the speed it already has.
-    func spring(to target: CGFloat, velocity: CGFloat? = nil, then done: (() -> Void)? = nil) {
+    func carry(to target: CGFloat, velocity: CGFloat? = nil, then done: (() -> Void)? = nil) {
         let velocity = velocity ?? speed
         let from = shown
         isHeld = false
         set(from)
-        guard abs(target - from) > 0.0001 else {
+        guard abs(target - from) > 0.0001, !Motion.reduced else {
             set(target)
             done?()
             return
@@ -94,7 +92,7 @@ final class Move {
         let number = springs
         spring = (from, target, velocity, CACurrentMediaTime())
         value = target
-        UIView.animate(springDuration: Move.duration, bounce: Move.bounce, initialSpringVelocity: velocity / (target - from),
+        UIView.animate(springDuration: Move.duration, bounce: Move.bounce, initialSpringVelocity: velocity / (target - from), // aza: Springs.move, in the render server
                        delay: 0, options: .allowUserInteraction) {
             marker.center.x = target
             place(target)
@@ -110,14 +108,15 @@ final class Move {
         }
     }
 
-    /// How long the spring takes to all but arrive: within a five-hundredth
-    /// of the way, and no longer moving to speak of.
+    /// How long the spring takes to all but arrive: within a hundredth
+    /// of the way, and no longer moving to speak of. A finger is answered from
+    /// then on, so it's no longer than the eye needs.
     private static func arrival(over distance: CGFloat, velocity: CGFloat) -> TimeInterval {
         var time = duration / 2
         while time < 2 {
             let left = spring.value(target: distance, initialVelocity: velocity, time: time) - distance
             let speed = spring.velocity(target: distance, initialVelocity: velocity, time: time)
-            if abs(left) < abs(distance) / 500, abs(speed) < abs(distance) / 20 { break }
+            if abs(left) < abs(distance) / 100, abs(speed) < abs(distance) / 8 { break }
             time += 1 / 120
         }
         return time

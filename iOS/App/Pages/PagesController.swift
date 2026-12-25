@@ -1,3 +1,4 @@
+import AzaUI
 import BrowserKit
 import SwiftUI
 import UIKit
@@ -38,12 +39,15 @@ final class PagesController: UIViewController {
     private lazy var taking = PictureTaking { [weak self] in self?.isStill ?? false } take: { [weak self] in self?.takePicture() }
     private var following: [Observer] = []
 
+    /// One of Browser's own pages, asked for by another.
+    var open: (InternalPage) -> Void = { _ in }
+
     init(browser: Browser, bar: Bar, pictures: Pictures, isHome: @escaping () -> Bool) {
         self.browser = browser
         self.bar = bar
         self.pictures = pictures
         self.isHome = isHome
-        ownPage = UIHostingController(rootView: OwnPage(showing: nil, browser: browser))
+        ownPage = UIHostingController(rootView: OwnPage(showing: nil, browser: browser, show: { _ in }))
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -106,7 +110,7 @@ final class PagesController: UIViewController {
         let arriving = tab !== shown
         // Left before its picture was taken: now, or its card would be blank.
         if arriving, isHome(), let shown, browser.index(of: shown) != nil, shown.page == nil, !shown.isBlank, pictures.picture(of: shown) == nil { takePicture(of: shown) }
-        pictures.only(Set(browser.tabs.map(\.id)))
+        pictures.only(browser.tabs.map(\.id), near: browser.index(of: tab) ?? 0)
         // The page going, exactly as it shows, before anything is swapped.
         let copy = arriving && isHome() && browser.index(of: shown) != nil ? page.snapshotView(afterScreenUpdates: false) : nil
         let from = shown
@@ -170,6 +174,13 @@ final class PagesController: UIViewController {
             standing = .copy(left.copy)
             self.left = nil
         }
+        // Its page is only now loading: the picture stays until that has drawn, where it was.
+        if tab.isArriving, case .image = standing {
+            let waiting = Picture(frame: page.bounds)
+            waiting.show(standing)
+            tab.view.hold(waiting)
+            return
+        }
         switch standing {
         case .image, .copy:
             let cover = Picture(frame: page.bounds)
@@ -180,7 +191,7 @@ final class PagesController: UIViewController {
             whenDrawn(tab) { [weak self] in
                 guard let self, self.cover === cover else { return }
                 self.cover = nil
-                UIView.animate(withDuration: 0.15, delay: 0, options: .curveEaseOut) { cover.alpha = 0 } completion: { _ in cover.removeFromSuperview() }
+                UIView.animate(springDuration: Springs.quick.duration, options: .allowUserInteraction) { cover.alpha = 0 } completion: { _ in cover.removeFromSuperview() } // aza: Springs.quick, on a UIKit view
             }
         case .site:
             // A tab with no picture yet is only now loading, or (a Persist
@@ -220,7 +231,7 @@ final class PagesController: UIViewController {
         let showing = tab.flatMap { tab in own.map { OwnPage.Showing(page: $0, tab: tab.id) } }
         ownPage.view.isHidden = showing == nil
         guard showing != ownPage.rootView.showing else { return }
-        ownPage.rootView = OwnPage(showing: showing, browser: browser)
+        ownPage.rootView = OwnPage(showing: showing, browser: browser) { [weak self] in self?.open($0) }
     }
 
     /// The tabs either side, as pictures beside the page.
@@ -324,13 +335,13 @@ final class PagesController: UIViewController {
     }
 
     private func takePicture(of tab: Tab) {
-        guard tab.backForward.index >= 0, !page.bounds.isEmpty else { return }
+        guard tab.backForward.index >= 0, !tab.isNotice, !page.bounds.isEmpty else { return }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2
         format.opaque = true
         let image = UIGraphicsImageRenderer(bounds: page.bounds, format: format).image { _ in
             page.drawHierarchy(in: page.bounds, afterScreenUpdates: false)
         }
-        pictures.keep(image, of: tab, among: browser.tabs)
+        pictures.keep(image, of: tab)
     }
 }

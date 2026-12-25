@@ -89,6 +89,8 @@ struct Page {
     to: u32,
     /// Which site it's of, in `Index::sites`.
     site: u32,
+    /// Another for every page put in: one place with the same number still holds the same address and title.
+    stamp: u32,
     visits: i64,
     last: f64,
     frecency: f64,
@@ -134,6 +136,7 @@ pub(crate) struct Index {
     /// Where each piece of it starts and whose it is, in order. Those of pages gone are blank.
     starts: Vec<(u32, u32)>,
     blank: usize,
+    stamp: u32,
     /// Places in `pages`, the most frecent first.
     order: Vec<(f64, u32)>,
     /// Every site there was, and how many pages it has now.
@@ -212,12 +215,14 @@ impl Index {
         self.lower += &bare(&r.url).to_lowercase();
         self.lower.push('\n');
         self.lower += &r.title.to_lowercase();
+        self.stamp = self.stamp.wrapping_add(1);
         let page = Page {
             text: [r.url.as_str(), &r.title].concat().into(),
             url: r.url.len() as u32,
             from,
             to: self.lower.len() as u32,
             site: n,
+            stamp: self.stamp,
             visits: r.visits,
             last: r.last,
             frecency: r.frecency,
@@ -377,7 +382,12 @@ impl Index {
         score
             .into_iter()
             .max_by(|a, b| a.1.total_cmp(&b.1).then_with(|| name(b.0).len().cmp(&name(a.0).len())).then_with(|| name(b.0).cmp(name(a.0))))
-            .map(|(i, _)| name(i).into())
+            .map(|(i, _)| {
+                // With its port, where it has one: without, it's another site, or none.
+                let page = self.by_frecency().find(|p| p.site == i).map_or("", |p| bare(p.url()));
+                let authority = page[..page.find(['/', '?', '#']).unwrap_or(page.len())].to_lowercase();
+                if authority.strip_prefix(name(i)).is_some_and(|port| port.starts_with(':')) { authority } else { name(i).into() }
+            })
     }
 
     /// Pages picked before after typing this, or more, come first. The rest go by how early in
@@ -484,6 +494,29 @@ impl Index {
     }
 
     // MARK: about://history
+
+    /// Every page a search finds, however many, the latest first: each one's place, stamp and last visit, in 16
+    /// bytes, little end first. What it says is asked for by its place (`at`) when it's about to be seen.
+    pub fn listing(&self, query: &str) -> Vec<u8> {
+        let query = query.to_lowercase();
+        let find: Vec<memmem::Finder> = query.split_whitespace().map(|w| memmem::Finder::new(w.as_bytes())).collect();
+        let pages = self.pages.iter().enumerate().filter_map(|(at, p)| Some((at as u32, p.as_ref()?)));
+        let mut all: Vec<(f64, u32, u32)> =
+            pages.filter(|(_, p)| find.iter().all(|f| f.find(self.low(p).as_bytes()).is_some())).map(|(at, p)| (p.last, at, p.stamp)).collect();
+        all.sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        let mut out = Vec::with_capacity(all.len() * 16);
+        for (last, at, stamp) in all {
+            out.extend_from_slice(&at.to_le_bytes());
+            out.extend_from_slice(&stamp.to_le_bytes());
+            out.extend_from_slice(&last.to_le_bytes());
+        }
+        out
+    }
+
+    /// The page at a place of a listing.
+    pub fn at(&self, place: u32) -> Option<Visit> {
+        self.pages.get(place as usize)?.as_ref().map(Page::visit)
+    }
 
     /// Every word, somewhere in the address or the title; the latest first.
     pub fn search(&self, query: &str, limit: usize) -> Vec<Visit> {
@@ -614,5 +647,30 @@ mod tests {
             assert_eq!(i.complete(q, 8, TODAY).pages.len(), 1, "{q}");
             assert_eq!(i.search(q, 8).len(), 1, "{q}");
         }
+    }
+
+    #[test]
+    fn a_listing_has_every_page_the_latest_first() {
+        let mut i = Index::from((0..1000).map(|n| row(&format!("https://a{n}.example/"), if n % 2 == 0 { "Even" } else { "Odd" }, f64::from(n))));
+        let read = |i: &Index, q: &str| -> Vec<(u32, u32, f64)> {
+            let four = |b: &[u8]| u32::from_le_bytes(b.try_into().unwrap());
+            i.listing(q).chunks(16).map(|b| (four(&b[..4]), four(&b[4..8]), f64::from_le_bytes(b[8..].try_into().unwrap()))).collect()
+        };
+        let all = read(&i, "");
+        assert_eq!((all.len(), read(&i, "even").len()), (1000, 500));
+        assert!(all.windows(2).all(|w| w[0].2 >= w[1].2));
+        assert_eq!(i.at(all[0].0).unwrap().url, "https://a999.example/");
+        // Another title, another stamp; a page gone has no place.
+        i.put(row("https://a999.example/", "New", 999.0));
+        assert_ne!(read(&i, "")[0].1, all[0].1);
+        i.take("https://a998.example/");
+        assert_eq!((read(&i, "").len(), i.at(all[1].0)), (999, None));
+    }
+
+    #[test]
+    fn a_site_on_a_port_is_filled_in_with_it() {
+        let i = Index::from([row("http://workshop.example:8080/plans", "Plans", 9.0), row("https://willow.example/a:b", "Willow", 9.0)]);
+        assert_eq!(i.complete("work", 8, TODAY).fill.as_deref(), Some("workshop.example:8080"));
+        assert_eq!(i.complete("wil", 8, TODAY).fill.as_deref(), Some("willow.example"));
     }
 }

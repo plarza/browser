@@ -1,3 +1,4 @@
+import AzaUI
 import AppKit
 import BrowserKit
 
@@ -25,7 +26,7 @@ final class SuggestionList: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = 12
+        layer?.cornerRadius = Corner.medium
         layer?.cornerCurve = .continuous
         layer?.borderWidth = 0.5
         shadow = NSShadow()
@@ -125,7 +126,7 @@ final class SuggestionRow: NSView {
     init() {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 10
+        layer?.cornerRadius = Corner.small
         layer?.cornerCurve = .continuous
         icon.contentTintColor = .tertiaryLabelColor
         icon.imageScaling = .scaleProportionallyUpOrDown

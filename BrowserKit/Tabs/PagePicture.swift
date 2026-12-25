@@ -1,56 +1,36 @@
-import ImageIO
-import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#endif
+import CoreGraphics
+import Foundation
 import WebKit
 
-/// A page as it looked, for a tab that let go of it: one pixel a point and
-/// JPEG, so some 100 KB, kept in memory only.
-enum PagePicture {
-    /// Nil if the page doesn't answer within two seconds, or on the iPhone,
-    /// whose shell keeps pictures of its own.
-    static func take(of page: WKWebView) async -> Data? {
-        #if os(iOS)
-        return nil
-        #else
-        guard page.bounds.width > 0 else { return nil }
-        let configuration = WKSnapshotConfiguration()
-        configuration.snapshotWidth = NSNumber(value: page.bounds.width / (page.window?.backingScaleFactor ?? 2))
-        configuration.afterScreenUpdates = false
-        let image: CGImage? = await withCheckedContinuation { continuation in
-            var asked: CheckedContinuation<CGImage?, Never>? = continuation
-            let answer = { (image: CGImage?) in
-                asked?.resume(returning: image)
-                asked = nil
-            }
-            page.takeSnapshot(with: configuration) { image, _ in answer(image?.cgImage(forProposedRect: nil, context: nil, hints: nil)) }
-            Task {
-                try? await Task.sleep(for: .seconds(2))
-                answer(nil)
-            }
-        }
-        guard let image else { return nil }
-        return await Task.detached(priority: .utility) { jpeg(image) }.value
-        #endif
-    }
-
-    private nonisolated static func jpeg(_ image: CGImage) -> Data? {
-        let data = NSMutableData()
-        guard let to = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(to, image, [kCGImageDestinationLossyCompressionQuality: 0.7] as CFDictionary)
-        return CGImageDestinationFinalize(to) ? data as Data : nil
-    }
-}
-
 extension PageView {
-    /// `picture` over the page until it draws.
-    func hold(picture: Data) {
+    /// The tab's last picture over its page until that draws. On the iPhone
+    /// the shell does this, with pictures it has in memory.
+    func holdPicture(of tab: UUID) {
         #if os(macOS)
-        guard let image = NSImage(data: picture) else { return }
+        // As large as it's shown: read and decoded in some ten milliseconds,
+        // so it's in the frame that shows the tab.
+        guard let picture = PagePictureFiles.read(tab, longest: 2048) else { return }
         let view = NSImageView()
-        view.image = image
+        view.image = NSImage(cgImage: picture, size: NSSize(width: picture.width, height: picture.height))
         view.imageScaling = .scaleAxesIndependently
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         hold(view)
+        #endif
+    }
+}
+
+extension WKWebView {
+    /// A web view with nothing in it yet is a white sheet, in dark as well: until its first page is there, what's behind shows.
+    func showsGround(_ on: Bool) {
+        #if os(macOS)
+        setValue(on, forKey: "drawsBackground")
+        #else
+        isOpaque = on
+        if !on { backgroundColor = .clear }
         #endif
     }
 }

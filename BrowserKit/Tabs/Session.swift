@@ -11,6 +11,9 @@ enum Session {
             var url: URL
             var jar: UUID?
             var title: String?
+            /// How far down its page was.
+            var place: CGPoint?
+            var address: [String?] { [url.absoluteString, title] }
         }
 
         var tabs: [Tab] = []
@@ -26,13 +29,15 @@ enum Session {
     /// to quit.
     static func save(_ tabs: [Tab], selected: Tab?, wait: Bool = false) {
         let own = tabs.filter { !$0.isPopup && $0.url != nil }
-        let saved = Saved(tabs: own.map { Saved.Tab(id: $0.id, url: $0.url!, jar: $0.keptIdentity, title: $0.title.isEmpty ? nil : $0.title) },
+        let saved = Saved(tabs: own.map { Saved.Tab(id: $0.id, url: $0.url!, jar: $0.keptIdentity, title: $0.title.isEmpty ? nil : $0.title,
+                                                         place: $0.place == .zero ? nil : $0.place) },
                           selected: own.firstIndex { $0 === selected } ?? 0)
         let changed = saved != last
         guard changed || wait, let data = try? JSONEncoder.stable.encode(saved) else { return }
         let json = String(decoding: data, as: UTF8.self), core = Records.shared.core
         if wait { try? core.setHereNow(key: "tabs", value: json) } else { core.setHere(key: "tabs", value: json) }
-        let shown = saved.tabs != last?.tabs
+        // Scrolling is no news to the other devices.
+        let shown = saved.tabs.map(\.address) != last?.tabs.map(\.address)
         last = saved
         if shown { Records.shared.showTabs() }
     }

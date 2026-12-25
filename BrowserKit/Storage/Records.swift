@@ -60,6 +60,8 @@ public final class Records {
     }
 
     @ObservationIgnored nonisolated let core: BrowserRecords
+    /// The same, for what asks off the main actor.
+    nonisolated static let sharedCore = BrowserRecords.open(folder: Store.directory.path)
     /// The other devices, the last one used first; one not heard from in 30 days is left out.
     public private(set) var devices: [Device] = []
     /// The engine that keeps the account's records the same everywhere, for its status.
@@ -103,7 +105,7 @@ public final class Records {
         try? FileManager.default.createDirectory(at: Store.directory, withIntermediateDirectories: true)
         try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUnlessOpen], ofItemAtPath: Store.directory.path)
         #endif
-        let core = BrowserRecords.open(folder: Store.directory.path), opening = Opening()
+        let core = Records.sharedCore, opening = Opening()
         self.core = core
         self.opening = opening
         sync = AzaSync(core: core.sync())
@@ -135,11 +137,21 @@ public final class Records {
             // After that window's reading, so nothing holds it up.
             try? await core.loadHistory(lastSynced: lastSynced)
             for await write in writes {
-                do {
-                    try await write()
-                    await Records.shared.wrote(nil)
-                } catch {
-                    await Records.shared.wrote(error.localizedDescription)
+                // One that can't be written, as on a full disk, holds up those
+                // after it until it can: nothing is lost, and nothing is said
+                // to be kept that isn't.
+                var wait = 1.0
+                while true {
+                    do {
+                        try await write()
+                        await Records.shared.wrote(nil)
+                        break
+                    } catch {
+                        await Records.shared.wrote(error.localizedDescription)
+                        guard case RecordsError.Later = error else { break }
+                        try? await Task.sleep(for: .seconds(wait))
+                        wait = min(wait * 2, 64)
+                    }
                 }
             }
         }
@@ -330,6 +342,20 @@ public final class Records {
         case .needsUpdate: return "Update Browser to go on syncing."
         case .signedOut: return "Browser was signed out of your aza account."
         case .offline, .syncing, .idle: return nil
+        }
+    }
+
+    /// How it stands with the account, for Settings.
+    public enum Standing: Equatable, Sendable { case well(Date?), syncing, offline, full, problem(String) }
+
+    public var standing: Standing {
+        if let problem { return .problem(problem) }
+        return switch sync.status.state {
+        case .idle: .well(lastSynced)
+        case .syncing: .syncing
+        case .offline: .offline
+        case .full: .full
+        case .needsUpdate, .signedOut: .problem(trouble ?? "")
         }
     }
 

@@ -1,3 +1,4 @@
+import AzaUI
 import BrowserKit
 import SwiftUI
 
@@ -49,7 +50,7 @@ struct DownloadsPage: View {
                     .frame(width: 28, height: 28)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.name).lineLimit(1)
-                    Text(status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(status).type(.note).foregroundStyle(Color.quiet).lineLimit(1)
                 }
                 Spacer()
                 HStack(spacing: 6) {

@@ -1,3 +1,4 @@
+import AzaUI
 import BrowserKit
 import SwiftUI
 
@@ -29,7 +30,7 @@ struct TabStack: View {
         }
         .buttonStyle(.plain)
         .barGlass(.circle)
-        .animation(Move.animation(), value: current)
+        .motion(.move, value: current)
         .accessibilityLabel("Tabs")
     }
 }
@@ -40,7 +41,7 @@ private struct StackCard: View {
     let pictures: Pictures
 
     var body: some View {
-        Color(.systemBackground)
+        Color.ground
             .overlay(alignment: .top) {
                 if let picture = pictures.picture(of: tab) {
                     Image(uiImage: picture).resizable().scaledToFill()
@@ -49,7 +50,7 @@ private struct StackCard: View {
                 }
             }
             .frame(width: 22, height: 29)
-            .clipShape(.rect(cornerRadius: 5, style: .continuous))
+            .clipShape(.rect(cornerRadius: Corner.small / 2, style: .continuous))
             .shadow(color: .black.opacity(0.22), radius: 2.5, y: 1)
     }
 }

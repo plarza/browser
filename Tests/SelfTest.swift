@@ -38,6 +38,9 @@ final class SelfTest {
         self.server = server
     }
 
+    /// Its hands, for a film.
+    static func film(_ shell: BrowserWindowController, _ window: NSWindow) -> SelfTest { SelfTest(shell: shell, window: window, server: TestServer()) }
+
     private var cases: [Case] {
         webKitCases + addressCases + sidebarCases + identityCases + pageCases + ownPageCases
             + blockingCases + downloadCases + userscriptCases + extensionCases + syncCases

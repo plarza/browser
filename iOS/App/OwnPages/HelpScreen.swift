@@ -1,3 +1,4 @@
+import AzaUI
 import BrowserKit
 import SwiftUI
 
@@ -20,13 +21,13 @@ struct HelpScreen: View {
 
     var body: some View {
         List {
-            Section("Browser Pages") {
+            Section("Browser’s pages") {
                 ForEach([InternalPage.history, .downloads, .settings], id: \.self) { page in
                     Button {
                         show(page)
                     } label: {
                         LabeledContent(page.title) {
-                            Text(verbatim: page.url.absoluteString).font(.footnote.monospaced())
+                            Text(verbatim: page.url.absoluteString).type(.note).foregroundStyle(Color.quiet)
                         }
                     }
                     .tint(.primary)
@@ -36,7 +37,7 @@ struct HelpScreen: View {
                 ForEach(HelpScreen.gestures, id: \.what) { gesture in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(gesture.what)
-                        Text(gesture.how).font(.footnote).foregroundStyle(.secondary)
+                        Text(gesture.how).type(.note).foregroundStyle(Color.quiet)
                     }
                 }
             }

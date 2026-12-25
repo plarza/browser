@@ -23,6 +23,8 @@ final class AddressSheetController: UIViewController, UIGestureRecognizerDelegat
     private var keyboard: CGFloat = UserDefaults.standard.double(forKey: "keyboardHeight") {
         didSet { UserDefaults.standard.set(keyboard, forKey: "keyboardHeight") }
     }
+    /// What an iPhone's keyboard covers, before it has said.
+    private static let usualKeyboard: CGFloat = 336
     /// What shows of the sheet above the keyboard: the field and three and a
     /// half rows, the half saying there are more.
     private static let aboveKeyboard: CGFloat = 12 + 52 + 6 + 61 * 3.5
@@ -73,7 +75,7 @@ final class AddressSheetController: UIViewController, UIGestureRecognizerDelegat
     /// The sheet sits on the keyboard, showing the field and a few rows
     /// above it; the card above shows the rest of what stepped back.
     private func fit() {
-        let covered = keyboard > 0 ? keyboard : view.bounds.height * 0.4
+        let covered = keyboard > 0 ? keyboard : Self.usualKeyboard
         let top = max(view.safeAreaInsets.top + 130, view.bounds.height - covered - Self.aboveKeyboard)
         card.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: top)
         let transform = sheet.transform
@@ -83,16 +85,27 @@ final class AddressSheetController: UIViewController, UIGestureRecognizerDelegat
         if !move.isMoving { place(move.value) }
     }
 
-    /// The keyboard's height, once it says: the sheet fits it at once, even
-    /// mid-move, since the move places it by its height.
+    /// The keyboard's height, when it says another: up already, the sheet goes there with the keyboard. On its way,
+    /// it goes on from where it shows, at the speed it has, to its new place.
     @objc private func keyboardChanged(_ note: Notification) {
         guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, let window = view.window else { return }
         let end = view.convert(window.convert(frame, from: nil), from: nil)
         let height = max(0, view.bounds.maxY - end.minY)
         // Going away as the sheet does: the height it had stays.
         guard height > 100, abs(height - keyboard) > 0.5 else { return }
+        let shows = sheet.frame.minY, speed = move.speed, up = move.shown
         keyboard = height
+        guard isUp, !view.isHidden else { return fit() }
+        guard !move.isHeld, move.isMoving, move.value == 1 else {
+            let info = note.userInfo, curve = info?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 7
+            return UIView.animate(withDuration: info?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25, delay: 0, // aza: the keyboard's own
+                                  options: [.init(rawValue: curve << 16), .beginFromCurrentState, .allowUserInteraction]) { self.fit() }
+        }
+        // `shows` is where the spring is taking it; this is where it is.
+        let now = shows + (1 - up) * sheet.bounds.height
         fit()
+        move.set(1 - (now - card.frame.height) / sheet.bounds.height)
+        move.carry(to: 1, velocity: speed)
     }
 
     /// The sheet `up` from 0 to 1, and what's behind stepped back by as
@@ -119,13 +132,13 @@ final class AddressSheetController: UIViewController, UIGestureRecognizerDelegat
         content.rootView = AddressSheet(address: address, newTab: newTab, page: page, tabs: tabs, go: { [weak self] text in self?.submit(text) },
                                         act: { [weak self] action in self?.lower(); action() }, show: { [weak self] tab in self?.lower(); show(tab) })
         content.view.layoutIfNeeded()
-        move.spring(to: 1)
+        move.carry(to: 1)
     }
 
     /// Goes away, at the finger's speed if a finger let it go.
     func lower(velocity: CGFloat = 0) {
         view.endEditing(true)
-        move.spring(to: 0, velocity: velocity) { [weak self] in
+        move.carry(to: 0, velocity: velocity) { [weak self] in
             guard let self else { return }
             view.isHidden = true
             content.rootView = nil
@@ -170,7 +183,7 @@ final class AddressSheetController: UIViewController, UIGestureRecognizerDelegat
             if pull.state == .ended, (1 - move.value) * height + speed * 0.15 > 140 {
                 lower(velocity: -speed / height)
             } else {
-                move.spring(to: 1, velocity: -speed / height) { [weak self] in self?.landed() }
+                move.carry(to: 1, velocity: -speed / height) { [weak self] in self?.landed() }
             }
         default:
             break

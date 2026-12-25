@@ -36,7 +36,9 @@ public enum Address {
         // localhost, a dotted name, an IPv4 address or a bracketed IPv6 one,
         // optionally with a port and path.
         guard let candidate = URL(string: "https://" + typed), let host = candidate.host, !host.isEmpty else { return nil }
-        if host == "localhost" || host.hasPrefix("[") || host.contains(":") { return candidate }
+        // A server on this device speaks HTTP: nothing leaves it, and hardly any has a certificate.
+        if Site.isLoopback(host) { return URL(string: "http://" + typed) }
+        if host.hasPrefix("[") || host.contains(":") { return candidate }
         let labels = host.split(separator: ".")
         guard labels.count >= 2, let tld = labels.last, tld.count >= 2,
               tld.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" })

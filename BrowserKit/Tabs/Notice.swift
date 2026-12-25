@@ -25,6 +25,37 @@ enum Notice {
             .queryItems?.first { $0.name == "u" }?.value.flatMap(URL.init(string:))
     }
 
+    /// The load was let go of, or became a download: nothing went wrong.
+    static func isOnPurpose(_ error: NSError) -> Bool {
+        error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled || error.domain == "WebKitErrorDomain" && [102, 204].contains(error.code)
+    }
+
+    /// Nothing here has a connection.
+    static func isOffline(_ error: NSError) -> Bool {
+        error.domain == NSURLErrorDomain && [NSURLErrorNotConnectedToInternet, NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff].contains(error.code)
+    }
+
+    /// The page couldn't be loaded: what's wrong, in plain words, and one more try.
+    static func failed(_ url: URL, _ error: NSError, token: String) -> String {
+        let site = escape(url.host ?? url.absoluteString)
+        let (heading, why) = switch error.domain == NSURLErrorDomain ? error.code : 0 {
+        case _ where isOffline(error): ("You're offline", "\(site) opens by itself once you're back.")
+        case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed: ("No site called \(site)", "Check the address, or your connection.")
+        case NSURLErrorTimedOut: ("\(site) didn't answer", "It may be busy or down.")
+        case NSURLErrorCannotConnectToHost, NSURLErrorNetworkConnectionLost: ("\(site) can't be reached", "It may be down, or refusing connections.")
+        case NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasBadDate, NSURLErrorServerCertificateHasUnknownRoot,
+             NSURLErrorServerCertificateNotYetValid, NSURLErrorSecureConnectionFailed:
+            ("\(site) can't prove who it is", "Its certificate isn't valid, so nothing was sent to it.")
+        default: ("\(site) didn't open", escape(error.localizedDescription))
+        }
+        return page(title: heading, heading: heading, body: "<p>\(why)</p><a class=button href=\"\(retryScheme):\(token)\">Try again</a>")
+    }
+
+    private static let retryScheme = "browser-try-again"
+
+    /// Whether `url` is Try again's, on a notice made with `token`.
+    static func isRetry(_ url: URL, token: String) -> Bool { url.absoluteString == "\(retryScheme):\(token)" }
+
     static func crashed(_ url: URL?) -> String {
         #if os(macOS)
         let how = "Press ⌘R to reload."

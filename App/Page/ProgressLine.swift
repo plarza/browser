@@ -5,6 +5,7 @@ import BrowserKit
 final class ProgressLine: NSView {
     private let bar = CALayer()
     private var value = 1.0
+    private var tab: UUID?
     private var following: Observer?
 
     init(browser: Browser) {
@@ -14,8 +15,17 @@ final class ProgressLine: NSView {
         layer?.addSublayer(bar)
         alphaValue = 0
         following = Observer { [weak self] in
-            guard let tab = browser.selected else { return }
-            self?.set(tab.isLoading ? tab.progress : 1)
+            guard let self, let tab = browser.selected else { return }
+            let value = tab.isLoading ? tab.progress : 1
+            // Another tab's: how far it is, at once, not on its way from the last one's.
+            if tab.id != self.tab {
+                self.tab = tab.id
+                self.value = value
+                alphaValue = value >= 1 ? 0 : 1
+                CATransaction.run { self.place() }
+            } else {
+                set(value)
+            }
         }
     }
 
@@ -39,8 +49,12 @@ final class ProgressLine: NSView {
         super.layout()
         CATransaction.begin()
         CATransaction.setAnimationDuration(0.25)
-        CATransaction.setAnimationTimingFunction(Motion.ease)
-        bar.frame = NSRect(x: 0, y: 0, width: bounds.width * max(0.06, value), height: bounds.height)
+        CATransaction.setAnimationTimingFunction(LayerMotion.ease)
+        place()
         CATransaction.commit()
+    }
+
+    private func place() {
+        bar.frame = NSRect(x: 0, y: 0, width: bounds.width * max(0.06, value), height: bounds.height)
     }
 }

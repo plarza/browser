@@ -1,3 +1,4 @@
+import AzaUI
 import AppKit
 import BrowserKit
 import WebKit
@@ -106,7 +107,7 @@ final class InstallOffer {
                 UserscriptsModel.shared.selected = installed.id
                 offer()
             } catch {
-                bar.show(title: script.meta?.name ?? "", detail: error.localizedDescription, button: "Try Again", enabled: true, prominent: true)
+                bar.show(title: script.meta?.name ?? "", detail: error.localizedDescription, button: "Try again", enabled: true, prominent: true)
             }
         }
     }

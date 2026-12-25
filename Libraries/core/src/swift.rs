@@ -13,13 +13,16 @@ use crate::schema::Part;
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 #[uniffi(flat_error)]
 pub enum RecordsError {
+    /// The disk is full, or busy: the same again may work later.
+    #[error("{0}")]
+    Later(aza_sync::Error),
     #[error("{0}")]
     Records(aza_sync::Error),
 }
 
 impl From<aza_sync::Error> for RecordsError {
     fn from(e: aza_sync::Error) -> Self {
-        RecordsError::Records(e)
+        if crate::history::later(&e) { RecordsError::Later(e) } else { RecordsError::Records(e) }
     }
 }
 
@@ -182,6 +185,16 @@ impl BrowserRecords {
 
     pub fn search(&self, query: String, limit: u32) -> Vec<Visit> {
         self.history.search(&query, limit as usize)
+    }
+
+    /// Every page found, the latest first: place and stamp (`UInt32`), last visit (`Double`), little end first.
+    pub fn listing(&self, query: String) -> Vec<u8> {
+        self.history.listing(&query)
+    }
+
+    /// The page at a place of a listing.
+    pub fn page_at(&self, place: u32) -> Option<Visit> {
+        self.history.at(place)
     }
 
     /// Empty if the page has none; nothing if it isn't in History.

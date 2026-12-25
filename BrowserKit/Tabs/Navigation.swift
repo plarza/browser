@@ -26,6 +26,8 @@ extension Tab {
         var carrying: WKUserScript?
         /// Where a page waking up was scrolled to.
         var place: CGPoint?
+        /// It's being scrolled there.
+        var returning = false
         var lastCrash: Date?
     }
 
@@ -35,6 +37,8 @@ extension Tab {
     /// stays on the site showing; a reload or a typed address never does.
     func navigate(_ request: URLRequest, as move: BackForwardList.Move, sameSite: Bool = false) {
         guard var url = request.url else { return }
+        loading.place = nil
+        loading.returning = false
         loading.visit = move == .reload ? .reload : .link
         if url == BackForwardList.blank { return showBlank(as: move) }
         if move == .new, backForward.isEmpty, self.url == nil, pending == nil { backForward.beginBlank() }
@@ -95,6 +99,18 @@ extension Tab {
         self.pending = nil
         loading.visit = .reload
         start(URLRequest(url: url), as: .reload)
+    }
+
+    /// A page WebKit still holds in this web view, in the identity it had.
+    func resume(_ item: WKBackForwardListItem, as move: BackForwardList.Move) -> Bool {
+        guard webView.configuration.websiteDataStore === identity.store,
+              Whitelist.domain(for: item.url.host).map({ identity.kind == .whitelisted($0) }) ?? (identity === own && (persist || Site.same(webView.url, item.url)))
+        else { return false }
+        loading.visit = .link
+        loading.move = move
+        loading.expected = true
+        loading.place = nil
+        return webView.go(to: item) != nil
     }
 
     private func start(_ request: URLRequest, as move: BackForwardList.Move) {
@@ -177,6 +193,10 @@ extension Tab {
         guard let url = action.request.url else { return .cancel }
         let scheme = url.scheme?.lowercased() ?? ""
 
+        if Notice.isRetry(url, token: noticeToken) {
+            reload()
+            return .cancel
+        }
         if let allowed = Notice.httpAllowed(by: url, token: noticeToken) {
             loading.httpAllowed = allowed
             navigate(URLRequest(url: allowed), as: .reload)
@@ -258,6 +278,41 @@ extension Tab {
 
     // MARK: What happened
 
+    /// The page has something to show: what stood for it goes once it's
+    /// where it's meant to be.
+    private func drew() {
+        guard !loading.returning else { return }
+        let page = webView
+        returnToPlace { [weak self] in
+            guard let self, page === webView else { return }
+            loading.returning = false
+            guard view.isHolding else { return }
+            // Laid out isn't on screen yet: until it is, letting go would show a blank page.
+            onceOnScreen(page) { [weak self] in
+                guard let self, page === webView else { return }
+                view.drew()
+            }
+        }
+    }
+
+    /// Runs `then` once what `page` shows now is on screen: WebKit's private call, as Safari uses, or a second.
+    private func onceOnScreen(_ page: WKWebView, then: @escaping @MainActor () -> Void) {
+        var done = false
+        let finish: @MainActor () -> Void = {
+            guard !done else { return }
+            done = true
+            then()
+        }
+        let ask = NSSelectorFromString("_doAfterNextPresentationUpdate:")
+        guard page.responds(to: ask) else { return finish() }
+        let drawn: @convention(block) () -> Void = { MainActor.assumeIsolated(finish) }
+        page.perform(ask, with: drawn)
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            finish()
+        }
+    }
+
     /// The load committed: its page is the one showing now.
     private func record(_ url: URL) {
         if url.isWeb {
@@ -313,10 +368,14 @@ extension Tab: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         loading.provisional = false
         loading.httpAllowed = nil
+        webView.showsGround(true)
         view.committed()
         Userscripts.shared.pageChanged(webView)
         guard let url = webView.url else { return }
-        if url.isWeb || url.isFileURL || Extensions.shared.context(for: url) != nil { record(url) }
+        if url.isWeb || url.isFileURL || Extensions.shared.context(for: url) != nil {
+            isNotice = false
+            record(url)
+        }
     }
 
     /// A page that changes its address without loading (pushState, as
@@ -324,8 +383,11 @@ extension Tab: WKNavigationDelegate {
     /// call, since nothing commits.
     @objc(_webView:navigation:didSameDocumentNavigation:)
     func webView(_ webView: WKWebView, navigation: WKNavigation?, didSameDocumentNavigation type: Int) {
-        guard webView === self.webView, let url = webView.url, url.isWeb || url.isFileURL,
-              let change = BackForwardList.InPage(rawValue: type) else { return }
+        guard webView === self.webView else { return }
+        // Gone back to within the page: that was the load Browser started, and nothing else is let through on it.
+        loading.expected = false
+        guard let url = webView.url, url.isWeb || url.isFileURL, let change = BackForwardList.InPage(rawValue: type) else { return }
+        view.drew()
         if backForward.changedInPage(to: url, by: change) { History.shared.add(url, as: .link) }
     }
 
@@ -334,8 +396,7 @@ extension Tab: WKNavigationDelegate {
     @objc(_webView:renderingProgressDidChange:)
     func webView(_ webView: WKWebView, renderingProgressDidChange events: UInt) {
         guard webView === self.webView, events & Tab.firstVisuallyNonEmptyLayout != 0 else { return }
-        returnToPlace()
-        view.drew()
+        drew()
     }
 
     public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -344,16 +405,34 @@ extension Tab: WKNavigationDelegate {
         if let original = loading.upgradedFrom, error.domain == NSURLErrorDomain, error.code != NSURLErrorCancelled {
             // No HTTPS there: offer the one load over HTTP.
             loading.upgradedFrom = nil
+            backForward.record(original, as: loading.move)
             webView.loadHTMLString(Notice.notSecure(original, token: noticeToken), baseURL: nil)
             url = original
+            isNotice = true
+        } else if let failed = error.userInfo[NSURLErrorFailingURLErrorKey] as? URL, failed.isWeb, !Notice.isOnPurpose(error) {
+            // It takes the page's place in back and forward, so Reload tries it again; History never had it.
+            backForward.record(failed, as: loading.move)
+            webView.loadHTMLString(Notice.failed(failed, error, token: noticeToken), baseURL: nil)
+            url = failed
+            isNotice = true
+            if Notice.isOffline(error) { retryOnceOnline(failed) }
         } else {
             view.drew()
         }
     }
 
+    /// Back on a network: the page he was waiting for opens by itself.
+    private func retryOnceOnline(_ failed: URL) {
+        retrying?.cancel()
+        retrying = Task { [weak self] in
+            await Reach.online()
+            guard !Task.isCancelled, let self, isNotice, url == failed, !isClosed else { return }
+            reload()
+        }
+    }
+
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        returnToPlace()
-        view.drew()
+        drew()
         Favicons.shared.load(for: self)
         if let restore = loading.carrying {
             // Carried storage goes in once; a site that later clears it stays cleared.

@@ -10,6 +10,7 @@ extension SelfTest {
         [
             Case("a hidden tab sleeps") { await self.hiddenTabSleeps() },
             Case("page alert") { await self.pageAlert() },
+            Case("a page that can't be reached") { await self.pageThatCannotBeReached() },
             Case("back and forward") { await self.backAndForward() },
             Case("a new tab shows nothing of another") { await self.newTabShowsNothingOfAnother() },
             Case("find and inspector") { await self.findAndInspector() },
@@ -20,6 +21,18 @@ extension SelfTest {
 
     private var one: URL { server.url("/page/one") }
     private var two: URL { server.url("/page/two") }
+
+    /// Never a blank page: it says what's wrong, and stands where the page would.
+    private func pageThatCannotBeReached() async {
+        let tab = await open(one)
+        let nobody = URL(string: "http://localhost:59999/nobody")!
+        tab.load(nobody)
+        await expect("a page that can't be reached says so", { tab.isNotice && tab.title == "localhost can't be reached" }, "title=\(tab.title)")
+        check("it keeps its address, and Back leads to the page before", tab.url == nobody && tab.canGoBack, "url=\(tab.url?.absoluteString ?? "nil")")
+        check("History doesn't have it", !History.shared.has(nobody.absoluteString))
+        await go(tab, one, kept: true) { tab.goBack() }
+        check("the page before is a page again", !tab.isNotice)
+    }
 
     private func pageAlert() async {
         let tab = await open(one)
@@ -34,7 +47,7 @@ extension SelfTest {
         let tab = await open(one)
         await go(tab, two) { tab.load(two) }
         // The gesture's phases, as the scroll monitor passes them on.
-        await go(tab, one) {
+        await go(tab, one, kept: true) {
             swipes.follow(.began, dx: 20, dy: 0)
             for _ in 0 ..< 8 { swipes.follow(.changed, dx: 25, dy: 0) }
             swipes.follow(.ended, dx: 0, dy: 0)
@@ -53,15 +66,15 @@ extension SelfTest {
         check("…and doesn't go forward", tab.url == one && !tab.isLoading && tab.backForward.entries.last == two && tab.canGoForward,
               "url=\(tab.url?.absoluteString ?? "nil")")
         // No further, but fast: a flick.
-        await go(tab, two) {
+        await go(tab, two, kept: true) {
             swipes.follow(.began, dx: -20, dy: 0)
             swipes.follow(.changed, dx: -30, dy: 0)
             swipes.follow(.ended, dx: 0, dy: 0)
         }
         check("a flick left goes forward", tab.url == two && !tab.canGoForward, "url=\(tab.url?.absoluteString ?? "nil")")
-        await go(tab, one) { shell.mouseButton(3) }
+        await go(tab, one, kept: true) { shell.mouseButton(3) }
         check("the mouse's back button goes back", tab.url == one, "url=\(tab.url?.absoluteString ?? "nil")")
-        await go(tab, two) { shell.mouseButton(4) }
+        await go(tab, two, kept: true) { shell.mouseButton(4) }
         check("the mouse's forward button goes forward", tab.url == two, "url=\(tab.url?.absoluteString ?? "nil")")
     }
 
@@ -116,7 +129,8 @@ extension SelfTest {
         await type("engine")
         await expect("typing in the find bar counts the matches on the page", { tab.found?.matches == 12 }, "found=\(String(describing: tab.found))")
         (window.firstResponder as? NSTextView)?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
-        await expect("Escape puts the find bar away and gives the page the keyboard", { bar.isHidden && window.firstResponder === tab.webView && tab.found == nil })
+        await expect("Escape puts the find bar away and gives the page the keyboard", { bar.isHidden && window.firstResponder === tab.webView && tab.found == nil },
+                     "hidden=\(bar.isHidden) alpha=\(bar.alphaValue) first=\(String(describing: window.firstResponder)) found=\(String(describing: tab.found))")
 
         window.makeFirstResponder(tab.webView)
         key("I", modifiers: [.command, .shift])
@@ -197,7 +211,7 @@ extension SelfTest {
         let issues = server.url("/page/app-issues"), pulls = server.url("/page/app-pulls")
         await expect("pushState pages join the tab's back list", { tab.backForward.entries.suffix(3) == [app, issues, pulls] },
                      "entries=\(tab.backForward.entries.map(\.absoluteString))")
-        await go(tab, issues) { tab.goBack() }
+        await go(tab, issues, kept: true) { tab.goBack() }
         check("Back after pushState reaches the site's previous page", tab.url == issues, "url=\(tab.url?.absoluteString ?? "nil")")
     }
 

@@ -1,3 +1,4 @@
+import AzaUI
 import AppKit
 import BrowserKit
 import SwiftUI
@@ -15,6 +16,8 @@ final class PageArea: Surface {
     let installBar = InstallBar()
     let progressLine: ProgressLine
     let findBar: FindBar
+    /// Over a new tab: where he's likeliest to go.
+    private let start: NSHostingView<MacStart>
     /// Which of Browser's own pages is showing, if one is.
     private(set) var shownPage: InternalPage?
 
@@ -26,9 +29,13 @@ final class PageArea: Surface {
         self.browser = browser
         progressLine = ProgressLine(browser: browser)
         findBar = FindBar(browser: browser)
+        start = NSHostingView(rootView: MacStart(browser: browser))
         super.init(frame: .zero)
         addPinned(stage)
         addPinned(pageHost)
+        addPinned(start)
+        start.sizingOptions = []
+        start.isHidden = true
         // The page takes the page area's size. Left to itself the hosting
         // view sizes the window to its page: a short one would shrink it.
         pageHost.sizingOptions = []
@@ -71,11 +78,31 @@ final class PageArea: Surface {
     /// Browser's own pages hides the stage, page and all.
     private func show(blank: Bool, page: InternalPage?) {
         stage.isHidden = blank || page != nil
+        start.isHidden = !blank
         isClear = blank
         pageHost.isHidden = page == nil
         guard page != shownPage else { return }
         shownPage = page
         pageHost.rootView = page.map { InternalPages.view($0, browser: browser) } ?? AnyView(EmptyView())
+    }
+}
+
+/// The likeliest sites, in the new tab. A click or ↓ from the field goes to one.
+private struct MacStart: View {
+    let browser: Browser
+    @State private var isEmpty = true
+
+    var body: some View {
+        let tab = browser.selected
+        StartSites(round: tab?.isBlank == true ? tab?.id : nil, columns: 8, besides: browser.tabs.compactMap(\.url), isEmpty: { isEmpty = $0 }) { address in
+            if let url = URL(string: address) { browser.selected?.load(url, as: .typed) }
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 20)
+        .glassEffect(.regular, in: .rect(cornerRadius: Corner.large, style: .continuous))
+        .opacity(isEmpty ? 0 : 1)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .environment(\.controlActiveState, .active)
     }
 }
 

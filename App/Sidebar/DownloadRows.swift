@@ -1,3 +1,4 @@
+import AzaUI
 import AppKit
 import BrowserKit
 
@@ -75,7 +76,7 @@ final class DownloadRow: NSView {
         self.onShowAll = onShowAll
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 10
+        layer?.cornerRadius = Corner.small
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
         fill.startPoint = CGPoint(x: 0.5, y: 1)
@@ -156,7 +157,7 @@ final class DownloadRow: NSView {
             layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(hovering ? 0.075 : 0.045).cgColor
             fill.colors = (isDark
                 ? NSColor.sky(selected: true, dark: true)
-                : [NSColor(red: 0.83, green: 0.91, blue: 1, alpha: 1), NSColor(red: 0.89, green: 0.94, blue: 1, alpha: 1)]).map(\.cgColor)
+                : [NSColor(red: 0.83, green: 0.91, blue: 1, alpha: 1), NSColor(red: 0.89, green: 0.94, blue: 1, alpha: 1)]).map(\.cgColor) // aza: the same blue, as a download fills
         }
     }
 

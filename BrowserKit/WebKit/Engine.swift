@@ -87,6 +87,7 @@ public enum Engine {
         }
         configuration.userContentController = Blocker.shared.contentController()
         AuxiliaryClicks.install(in: configuration.userContentController)
+        ScrollPlaces.install(in: configuration.userContentController)
         configuration.webExtensionController = Extensions.shared.controller
         configuration.applicationNameForUserAgent = applicationName
         configuration.limitsNavigationsToAppBoundDomains = false

@@ -1,3 +1,4 @@
+import AzaUI
 import BrowserKit
 import SwiftUI
 import UIKit
@@ -36,13 +37,13 @@ struct AddressBar: View {
     private var name: some View {
         let tab = bar.named ?? browser.selected
         return Text(tab?.site ?? Look.placeholder)
-            .font(.callout.weight(.medium))
-            .foregroundStyle(.primary.opacity(tab?.site == nil ? 0.7 : 1))
+            .type(.body)
+            .foregroundStyle(tab?.site == nil ? Color.quiet : Color.ink)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .lineLimit(1)
             .id(tab?.id)
             .transition(.blurReplace)
-            .animation(Move.animation(), value: tab?.id)
+            .motion(.quick, value: tab?.id)
     }
 }
 
@@ -56,7 +57,7 @@ private struct LoadingLine: View {
                 Capsule()
                     .fill(.tint)
                     .frame(width: max(12, box.size.width * tab.progress), height: 2.5)
-                    .animation(.easeOut(duration: 0.25), value: tab.progress)
+                    .motion(.quick, value: tab.progress)
             }
             .frame(height: 2.5)
             .padding(.horizontal, 22)

@@ -1,3 +1,4 @@
+import AzaUI
 import AppKit
 import BrowserKit
 
@@ -14,9 +15,9 @@ final class Sidebar: Surface {
     /// The edge between the sidebar and the page: drag to resize.
     let edge = SidebarEdge()
 
-    /// The sidebar is wider, narrower, hidden or back; true when it is
-    /// animating there, so what lies under it can keep step.
-    var onResize: (_ animated: Bool) -> Void = { _ in }
+    /// The sidebar is wider, narrower, hidden, back, or on its way: what
+    /// lies under it keeps step.
+    var onResize: () -> Void = {}
     private(set) var isShown = true
     private(set) var width: CGFloat = {
         let saved = CGFloat(UserDefaults.standard.double(forKey: "sidebarWidth"))
@@ -25,6 +26,8 @@ final class Sidebar: Surface {
 
     private var widthConstraint: NSLayoutConstraint?
     private var leading: NSLayoutConstraint?
+    /// How far it has gone off to the left.
+    private lazy var away = Move { [weak self] in self?.place(away: $0) }
 
     init(browser: Browser) {
         actionBar = ActionBar(browser: browser)
@@ -98,26 +101,27 @@ final class Sidebar: Surface {
     private func resize(by delta: CGFloat) {
         width = min(max(width + delta, Sidebar.widths.lowerBound), Sidebar.widths.upperBound)
         widthConstraint?.constant = width
-        onResize(false)
+        onResize()
     }
 
     /// ⌘S. Hidden, the page has the whole window, traffic lights and all.
     func toggle() {
         isShown.toggle()
-        let show = isShown
-        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            window?.standardWindowButton(kind)?.animator().alphaValue = show ? 1 : 0
-        }
-        edge.isHidden = !show
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.32
-            context.timingFunction = Motion.ease
-            context.allowsImplicitAnimation = true
-            leading?.constant = show ? 0 : -width
-            animator().alphaValue = show ? 1 : 0
-            onResize(true)
-            window?.contentView?.layoutSubtreeIfNeeded()
-        }
+        edge.isHidden = !isShown
+        away.carry(to: isShown ? 0 : width, in: superview ?? self)
+    }
+
+    /// How wide the part of it that shows is.
+    var showing: CGFloat { width + (leading?.constant ?? 0) }
+
+    /// `away` points off to the left, the page and the traffic lights with it.
+    private func place(away: CGFloat) {
+        leading?.constant = -away
+        let left = 1 - away / width
+        alphaValue = left
+        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window?.standardWindowButton(kind)?.alphaValue = left }
+        onResize()
+        window?.contentView?.layoutSubtreeIfNeeded()
     }
 }
 

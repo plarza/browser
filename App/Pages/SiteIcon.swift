@@ -1,3 +1,4 @@
+import AzaUI
 import BrowserKit
 import SwiftUI
 
@@ -15,7 +16,7 @@ struct SiteIcon: View {
             }
         }
         .frame(width: 16, height: 16)
-        .clipShape(RoundedRectangle(cornerRadius: 3))
+        .clipShape(RoundedRectangle(cornerRadius: Corner.small / 2))
         .onAppear { if let url { Favicons.shared.fetch(site: url) } }
     }
 }

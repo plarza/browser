@@ -21,7 +21,7 @@ final class Backdrop: UIView {
     private func colour() {
         let hexes: [UInt32] = traitCollection.userInterfaceStyle == .dark ? [0x1F1F2B, 0x141419] : [0xE8E6F7, 0xDBDBF0, 0xEBE3ED]
         (layer as! CAGradientLayer).colors = hexes.map { hex in
-            UIColor(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1).cgColor
+            UIColor(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1).cgColor // aza: the grid's own backdrop
         }
     }
 }
@@ -37,7 +37,6 @@ final class BackdropFade: UIView {
         isUserInteractionEnabled = false
         addSubview(backdrop)
         fade.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.clear.cgColor]
-        fade.locations = [0, 0.45, 1]
         layer.mask = fade
     }
 
@@ -52,6 +51,8 @@ final class BackdropFade: UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         fade.frame = self.bounds
+        // Going over the last 28 points.
+        fade.locations = [0, NSNumber(value: (top - 16) / (top + 12)), 1]
         CATransaction.commit()
     }
 }
@@ -85,7 +86,7 @@ final class Frost: UIVisualEffectView {
     var isWanted = true {
         didSet {
             guard isWanted != oldValue else { return }
-            UIView.animate(springDuration: Move.duration, bounce: Move.bounce) { self.shape.alpha = self.isWanted ? self.strength : 0 }
+            UIView.animate(springDuration: Move.duration, bounce: Move.bounce) { self.shape.alpha = self.isWanted ? self.strength : 0 } // aza: Springs.move, on UIKit's layers
         }
     }
 
@@ -132,12 +133,12 @@ final class PageFloor: UIView {
 
     /// Shrunk to the site's name, the bar leaves more of the page to see.
     var isLow = false {
-        didSet { if isLow != oldValue { UIView.animate(springDuration: Move.duration, bounce: Move.bounce) { self.place() } } }
+        didSet { if isLow != oldValue { UIView.animate(springDuration: Move.duration, bounce: Move.bounce) { self.place() } } } // aza: Springs.move, on UIKit's layers
     }
 
     /// The page is scrolled to its end.
     var isAtEnd = false {
-        didSet { if isAtEnd != oldValue { UIView.animate(springDuration: Move.duration, bounce: Move.bounce) { self.place() } } }
+        didSet { if isAtEnd != oldValue { UIView.animate(springDuration: Move.duration, bounce: Move.bounce) { self.place() } } } // aza: Springs.move, on UIKit's layers
     }
 
     /// The page it lies over; nil for none.

@@ -1,52 +1,23 @@
+import AzaList
 import BrowserKit
 import SwiftUI
 
-/// What about://history is showing: what was searched for, and the pages
-/// History found, as far down as someone has scrolled.
-@Observable
-final class HistoryModel {
-    static let shared = HistoryModel()
-    var query = "" { didSet { if query != oldValue { limit = HistoryModel.page } } }
-    private(set) var results: [History.Visit] = []
-    private(set) var days: [HistoryDay] = []
-    private var limit = HistoryModel.page
-    private static let page = 512
-
-    func refresh() {
-        let found = History.shared.search(query, limit: limit)
-        guard found != results else { return }
-        results = found
-        days = HistoryDay.days(of: found)
-    }
-
-    /// The last row came into sight: more, if there are any.
-    func more() {
-        guard results.count == limit else { return }
-        limit += HistoryModel.page
-        refresh()
-    }
-}
-
-/// about://history: every word searched across addresses and titles, under
-/// the days; entries removed one at a time, or all at once.
+/// about://history: every page, from today to the first day, in one list, under the days. Every word is searched for
+/// across addresses and titles; entries are removed one at a time, or all at once.
 struct HistoryPage: View {
     let open: (URL) -> Void
     @Bindable private var model = HistoryModel.shared
-
-    /// What the results were looked up for: they are looked up again when
-    /// the search or History itself changes.
-    private struct Lookup: Equatable {
-        let query: String
-        let version: Int
-    }
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         GeometryReader { geometry in
-            let margin = InternalPages.margin(geometry.size.width)
+            let margin = InternalPages.margin(geometry.size.width) + 16
+            let look = HistoryLook(dark: scheme == .dark, contrast: contrast == .increased, margin: margin)
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
                     SearchField(text: $model.query, placeholder: "Search History") {
-                        if let first = model.results.first, let url = URL(string: first.url) { open(url) }
+                        if let first = model.first, let url = URL(string: first.url) { open(url) }
                     }
                     .controlSize(.large)
                     Button("Clear History") {
@@ -58,82 +29,72 @@ struct HistoryPage: View {
                     .controlSize(.large)
                     .buttonBorderShape(.capsule)
                 }
-                .padding(.horizontal, margin + 16)
+                .padding(.horizontal, margin)
                 .padding(.vertical, 16)
-                let devices = model.query.isEmpty ? Records.shared.devices : []
-                if !model.results.isEmpty || !devices.isEmpty {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0) {
-                            // Another device's open tabs, while nothing is searched for.
-                            ForEach(devices) { device in
-                                Heading(device.name)
-                                ForEach(Array(device.tabs.enumerated()), id: \.offset) { _, tab in
-                                    Row(visit: History.Visit(url: tab.url.absoluteString, title: tab.title ?? ""), open: open, isVisit: false)
-                                    Divider()
-                                }
-                            }
-                            ForEach(model.days) { day in
-                                Heading(day.name)
-                                ForEach(day.visits, id: \.url) { visit in
-                                    Row(visit: visit, open: open)
-                                        .onAppear { if visit.url == model.results.last?.url { model.more() } }
-                                    Divider()
-                                }
+                ListView(model.list, look: look, layout: HistoryLook.layout)
+                    .style(chrome(look))
+                    .headers(\.isHeader)
+                    .images(.icons)
+                    .onOpen { row in if let url = row.url.flatMap(URL.init(string:)) { open(url) } }
+                    .onHit { row, hit in if case .button = hit { model.remove(row) } }
+                    .onHover { model.hover($0) }
+                    .menu { row, _ in menu(row) }
+                    .overlay {
+                        if model.isEmpty {
+                            if model.query.isEmpty {
+                                ContentUnavailableView("No History", systemImage: "clock")
+                            } else {
+                                ContentUnavailableView("No Results", systemImage: "magnifyingglass")
                             }
                         }
-                        .padding(.bottom, 24)
                     }
-                    .contentMargins(.horizontal, margin + 16, for: .scrollContent)
-                } else if model.query.isEmpty {
-                    ContentUnavailableView("No History", systemImage: "clock")
-                } else {
-                    ContentUnavailableView("No Results", systemImage: "magnifyingglass")
-                }
             }
         }
-        .onChange(of: Lookup(query: model.query, version: History.shared.version), initial: true) { model.refresh() }
+        .onAppear { model.follow() }
+        .onDisappear { model.unfollow() }
     }
 
-    private struct Heading: View {
-        let text: String
-        init(_ text: String) { self.text = text }
-
-        var body: some View {
-            Text(text).font(.headline).padding(.top, 20).padding(.bottom, 6)
-        }
+    private func chrome(_ look: HistoryLook) -> ListChrome {
+        var chrome = ListChrome()
+        chrome.ground = look.ground
+        chrome.header = look.ground
+        chrome.hover = look.empty
+        chrome.inset = look.margin - 8
+        chrome.radius = 8
+        chrome.bottom = 24
+        return chrome
     }
 
-    /// One page: its icon, title and address, and when; while the pointer
-    /// is over it Remove, in the time's place. Clicking opens it in this tab.
-    private struct Row: View {
-        let visit: History.Visit
-        let open: (URL) -> Void
-        var isVisit = true
-        @State private var hovering = false
+    private func menu(_ row: HistoryRow) -> [ListMenuItem] {
+        guard let address = row.url, let url = URL(string: address) else { return [] }
+        var items = [ListMenuItem("Open") { open(url) }, ListMenuItem("Copy Link") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(address, forType: .string)
+        }]
+        if case .page = row { items.append(ListMenuItem("Remove", destructive: true, divided: true) { model.remove(row) }) }
+        return items
+    }
+}
 
-        var body: some View {
-            let bare = History.bare(visit.url)
-            HStack(spacing: 10) {
-                SiteIcon(url: URL(string: visit.url))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(visit.title.isEmpty ? bare : visit.title).lineLimit(1)
-                    Text(bare).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer()
-                if isVisit {
-                    ZStack(alignment: .trailing) {
-                        Text(visit.last, format: .dateTime.hour().minute()).font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                            .opacity(hovering ? 0 : 1)
-                        Button("Remove") { History.shared.remove(visit.url) }
-                            .buttonBorderShape(.capsule)
-                            .opacity(hovering ? 1 : 0)
-                    }
-                }
-            }
-            .padding(.vertical, 6)
-            .contentShape(Rectangle())
-            .onHover { hovering = $0 }
-            .onTapGesture { if let url = URL(string: visit.url) { open(url) } }
+@MainActor extension HistoryLook {
+    init(dark: Bool, contrast: Bool, margin: CGFloat) {
+        let name: NSAppearance.Name = contrast ? (dark ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua) : (dark ? .darkAqua : .aqua)
+        var ink = CGColor.black, second = CGColor.black
+        NSAppearance(named: name)?.performAsCurrentDrawingAppearance {
+            ink = NSColor.labelColor.cgColor
+            second = NSColor.secondaryLabelColor.cgColor
         }
+        func style(_ size: CGFloat, _ weight: NSFont.Weight = .regular, _ ink: CGColor) -> AzaList.TextStyle {
+            AzaList.TextStyle(font: NSFont.systemFont(ofSize: size, weight: weight), ink: ink, link: ink, mention: ink, quote: ink, codeFill: ink, highlight: ink)
+        }
+        self.init(title: style(13, .regular, ink), detail: style(11, .regular, second), header: style(13, .semibold, ink), button: style(12, .medium, ink),
+                  icon: 16, margin: margin, gap: 10, padding: 7, empty: ink.copy(alpha: 0.06)!, fill: ink.copy(alpha: 0.1)!)
+    }
+
+    /// What a page of Browser's own lies on.
+    var ground: CGColor {
+        var ground = CGColor.white
+        NSApp.effectiveAppearance.performAsCurrentDrawingAppearance { ground = NSColor.textBackgroundColor.cgColor }
+        return ground
     }
 }

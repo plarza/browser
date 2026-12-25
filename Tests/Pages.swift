@@ -57,20 +57,21 @@ extension SelfTest {
     /// Does `action`, then waits for the tab to have finished loading `url`
     /// as a new document: a mark left in the old one, in a world the page
     /// can't see, is gone.
-    func go(_ tab: Tab, _ url: URL, _ action: () -> Void) async {
+    /// `kept`: back or forward within a site may come to the page as it was left, still in memory.
+    func go(_ tab: Tab, _ url: URL, kept: Bool = false, _ action: () -> Void) async {
         // A web view that never loaded has no document to mark, and any it
         // gets is new.
         if tab.webView.url != nil { _ = await js(tab, "window.__selfTest = true") }
         action()
-        await arrive(tab, at: url)
+        await arrive(tab, at: url, kept: kept)
     }
 
-    private func arrive(_ tab: Tab, at url: URL) async {
+    private func arrive(_ tab: Tab, at url: URL, kept: Bool = false) async {
         var page: String?
         let arrived = await until("\(url.absoluteString) to load") {
             guard !tab.isLoading, tab.url == url else { return false }
             page = await js(tab, "(window.__selfTest ? 'the old document, ' : '') + document.readyState + ' ' + location.href") as? String
-            return page == "complete \(url.absoluteString)"
+            return page == "complete \(url.absoluteString)" || kept && page == "the old document, complete \(url.absoluteString)"
         }
         if !arrived {
             check("\(url.absoluteString) loads", false, "url=\(tab.url?.absoluteString ?? "nil") loading=\(tab.isLoading) page=\(page ?? "no answer")")

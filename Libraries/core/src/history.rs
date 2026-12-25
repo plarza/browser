@@ -5,6 +5,7 @@
 //! it. What another device did is followed through a live window on the store.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 
 use aza_store::{Db, Query, View, Window};
@@ -72,6 +73,11 @@ pub struct History {
     state: Mutex<State>,
     version: watch::Sender<u64>,
     follower: Mutex<Option<JoinHandle<()>>>,
+    /// Changes that couldn't be written, as on a full disk: tried again, in order, until they can.
+    unwritten: Arc<Mutex<Vec<(Sync, Job)>>>,
+    /// Changes not in the store yet. While there are any, memory knows more than the store.
+    writing: Arc<AtomicUsize>,
+    runtime: Mutex<Option<tokio::runtime::Handle>>,
 }
 
 fn web(url: &str) -> bool {
@@ -84,6 +90,8 @@ fn site_of(url: &str) -> Option<String> {
     (web(url) && !host.is_empty()).then(|| site(&host).to_owned())
 }
 
+type Job = Arc<dyn Fn(&SyncTx<'_>) -> Result<()> + Send + std::marker::Sync>;
+
 const PAGES: &str = "SELECT id, last, url, title, visits, frecency FROM pages";
 const PICKS: &str = "SELECT id, day, input, url, uses FROM picks";
 const OPENINGS: &str = "SELECT id, day, site, slot, after, uses FROM openings";
@@ -92,12 +100,13 @@ const LATEST: u32 = 64;
 
 impl History {
     pub fn new(records: Arc<Records>) -> Arc<History> {
-        Arc::new(History { records, state: Mutex::default(), version: watch::Sender::new(0), follower: Mutex::default() })
+        Arc::new(History { records, state: Mutex::default(), version: watch::Sender::new(0), follower: Mutex::default(), unwritten: Arc::default(), writing: Arc::default(), runtime: Mutex::default() })
     }
 
     /// Reads everything into memory and follows it from there. Also after its part was turned on
     /// or off. `last_synced` as for [`Records::start`].
     pub async fn load(self: &Arc<Self>, last_synced: i64) -> Result<()> {
+        *locked(&self.runtime) = Some(tokio::runtime::Handle::current());
         // Stopped first: cut short in the middle of reading, it would leave everything waiting.
         let old = locked(&self.follower).take();
         if let Some(old) = old {
@@ -188,6 +197,14 @@ impl History {
 
     pub fn search(&self, query: &str, limit: usize) -> Vec<Visit> {
         locked(&self.state).index.search(query, limit)
+    }
+
+    pub fn listing(&self, query: &str) -> Vec<u8> {
+        locked(&self.state).index.listing(query)
+    }
+
+    pub fn at(&self, place: u32) -> Option<Visit> {
+        locked(&self.state).index.at(place)
     }
 
     pub fn title(&self, url: &str) -> Option<String> {
@@ -290,32 +307,31 @@ impl History {
                     },
                 };
                 i.put(new.clone());
-                sync.write(move |tx| {
+                self.write(&sync, false, move |tx| {
                     let id = page_id(&new.url);
-                    tx.insert("pages", &id, [("url", new.url.into()), ("last", new.last.into()), ("frecency", new.frecency.into())])?;
+                    tx.insert("pages", &id, [("url", new.url.as_str().into()), ("last", new.last.into()), ("frecency", new.frecency.into())])?;
                     tx.add("pages", &id, "visits", 1).map(drop)
-                })
-                .forget();
+                });
             }
             Op::Redirected { url, today } => {
                 let Some(mut r) = i.get(&url) else { return };
                 let link = Kind::Link.weight();
                 r.frecency = today + ((FADE * (r.frecency - today)).exp() - (link - LOW)).max(0.05).ln() / FADE;
                 i.put(r.clone());
-                sync.write_quietly(move |tx| tx.set("pages", &page_id(&r.url), "frecency", r.frecency).map(drop)).forget();
+                self.write(&sync, true, move |tx| tx.set("pages", &page_id(&r.url), "frecency", r.frecency).map(drop));
             }
             Op::Title { url, title } => {
                 let Some(mut r) = i.get(&url).filter(|r| r.title != title) else { return };
                 r.title = title;
                 i.put(r.clone());
-                sync.write_quietly(move |tx| tx.set("pages", &page_id(&r.url), "title", r.title).map(drop)).forget();
+                self.write(&sync, true, move |tx| tx.set("pages", &page_id(&r.url), "title", r.title.as_str()).map(drop));
             }
             Op::Picked { url, input, today } => {
                 let p = i.picks.entry((input.clone(), url.clone())).or_insert(Pick { input, url, uses: 0.0, day: today });
                 p.uses = (p.uses * picks::FADE.powf(today - p.day) * picks::CARRIED + 1.0).min(picks::MOST);
                 p.day = today;
                 let p = p.clone();
-                sync.write_quietly(move |tx| put_pick(tx, &p)).forget();
+                self.write(&sync, true, move |tx| put_pick(tx, &p));
             }
             Op::Opened { url, after, slot, today } => {
                 let Some(site) = site_of(&url) else { return };
@@ -324,7 +340,7 @@ impl History {
                 o.uses = o.uses * openings::FADE.powf(today - o.day) + 1.0;
                 o.day = today;
                 let o = o.clone();
-                sync.write_quietly(move |tx| put_opening(tx, &o)).forget();
+                self.write(&sync, true, move |tx| put_opening(tx, &o));
             }
             Op::Remove { url } => {
                 i.take(&url);
@@ -336,30 +352,63 @@ impl History {
                 let page = page_id(&url);
                 for sync in self.both() {
                     let (page, picks, openings) = (page.clone(), picks.clone(), openings.clone());
-                    sync.write(move |tx| {
+                    self.write(&sync, false, move |tx| {
                         for (c, id) in [("pages", &page)].into_iter().chain(picks.iter().map(|p| ("picks", p))).chain(openings.iter().map(|o| ("openings", o))) {
                             tx.erase(c, id)?;
                             tx.store()?.run("DELETE FROM apart WHERE c = ?1 AND id = ?2", [c, id])?;
                         }
                         Ok(())
-                    })
-                    .forget();
+                    });
                 }
             }
             Op::Clear => {
                 *i = Index::default();
                 for sync in self.both() {
-                    sync.write(|tx| {
+                    self.write(&sync, false, |tx| {
                         for (c, _) in Part::History.collections() {
                             tx.clear(c)?;
                             tx.store()?.run("DELETE FROM apart WHERE c = ?1", [c])?;
                         }
                         Ok(())
-                    })
-                    .forget();
+                    });
                 }
             }
         }
+    }
+
+    /// On its way to the store, in order with every other. `quietly`: to other devices with the
+    /// next thing that goes.
+    fn write(&self, sync: &Sync, quietly: bool, f: impl Fn(&SyncTx<'_>) -> Result<()> + Send + std::marker::Sync + 'static) {
+        let job: Job = Arc::new(f);
+        self.writing.fetch_add(1, SeqCst);
+        {
+            // After those already waiting, or an older change would land on top of this one.
+            let mut waiting = locked(&self.unwritten);
+            if !waiting.is_empty() {
+                return waiting.push((sync.clone(), job));
+            }
+        }
+        let run = job.clone();
+        let done = if quietly { sync.write_quietly(move |tx| run(tx)) } else { sync.write(move |tx| run(tx)) };
+        let Some(runtime) = locked(&self.runtime).clone() else {
+            self.writing.fetch_sub(1, SeqCst);
+            return done.forget();
+        };
+        let (sync, unwritten, writing) = (sync.clone(), self.unwritten.clone(), self.writing.clone());
+        runtime.spawn(async move {
+            if !done.await.is_err_and(|e| later(&e)) {
+                writing.fetch_sub(1, SeqCst);
+                return;
+            }
+            let first = {
+                let mut all = locked(&unwritten);
+                all.push((sync, job));
+                all.len() == 1
+            };
+            if first {
+                again(unwritten, writing).await;
+            }
+        });
     }
 
     /// Picks and openings that have faded to nothing.
@@ -376,7 +425,33 @@ impl History {
         let faded = i.openings.extract_if(|_, o| o.uses * openings::FADE.powf(today - o.day) < openings::FORGOTTEN);
         gone.extend(faded.map(|((site, slot, after), _)| ("openings", opening_id(&site, slot, &after))));
         if !gone.is_empty() {
+            // Any not written now fade again at the next start.
             sync.write_quietly(move |tx| gone.iter().try_for_each(|(c, id)| tx.erase(c, id).map(drop))).forget();
+        }
+    }
+}
+
+/// Whether a write may work later: the disk was full, or something else held it.
+pub(crate) fn later(e: &aza_sync::Error) -> bool {
+    matches!(e, aza_sync::Error::Store(aza_store::Error::Full | aza_store::Error::Busy))
+}
+
+/// Writes what couldn't be, first to last, as soon as there's room.
+async fn again(unwritten: Arc<Mutex<Vec<(Sync, Job)>>>, writing: Arc<AtomicUsize>) {
+    let mut wait = 1;
+    loop {
+        let Some((sync, job)) = locked(&unwritten).first().cloned() else { return };
+        if sync.write(move |tx| job(tx)).await.is_err_and(|e| later(&e)) {
+            tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+            wait = (wait * 2).min(64);
+        } else {
+            wait = 1;
+            writing.fetch_sub(1, SeqCst);
+            let mut all = locked(&unwritten);
+            all.remove(0);
+            if all.is_empty() {
+                return;
+            }
         }
     }
 }
@@ -498,7 +573,8 @@ async fn follow(history: std::sync::Weak<History>, sync: Sync, round: u64) {
                 let s = locked(&h.state);
                 [s.index.len(), s.index.picks.len(), s.index.openings.len()]
             };
-            if there != here {
+            // A full disk refuses writes: what memory has beyond the store is then the newest there is.
+            if there != here && h.writing.load(SeqCst) == 0 {
                 let _ = h.read(&sync, round).await;
                 continue;
             }

@@ -1,3 +1,4 @@
+import AzaUI
 import BrowserKit
 import UIKit
 
@@ -67,7 +68,7 @@ final class Card: UICollectionViewCell, UIGestureRecognizerDelegate {
 
         icon.contentMode = .scaleAspectFit
         icon.tintColor = .tertiaryLabel
-        icon.layer.cornerRadius = 3.5
+        icon.layer.cornerRadius = Corner.small / 2
         icon.layer.cornerCurve = .continuous
         icon.clipsToBounds = true
         title.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .semibold))
@@ -140,7 +141,7 @@ final class Card: UICollectionViewCell, UIGestureRecognizerDelegate {
     func close() {
         Task {
             guard let closeTab, await !closeTab() else { return }
-            swipe.spring(to: 0)
+            swipe.carry(to: 0)
         }
     }
 
@@ -160,12 +161,12 @@ final class Card: UICollectionViewCell, UIGestureRecognizerDelegate {
             swipe.set(grabbedAt + aside)
         case .ended:
             let reach = swipe.value + speed * 0.15
-            guard abs(reach) > 160 else { return swipe.spring(to: 0, velocity: speed) }
+            guard abs(reach) > 160 else { return swipe.carry(to: 0, velocity: speed) }
             // Flung off its side, then closed.
-            swipe.spring(to: reach > 0 ? 420 : -420, velocity: speed)
+            swipe.carry(to: reach > 0 ? 420 : -420, velocity: speed)
             close()
         case .cancelled, .failed:
-            swipe.spring(to: 0)
+            swipe.carry(to: 0)
         default:
             break
         }

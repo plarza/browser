@@ -1,3 +1,4 @@
+import AzaUI
 import AppKit
 import BrowserKit
 import SwiftUI
@@ -55,7 +56,7 @@ struct HelpPage: View {
                     Text(keys)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: Corner.small / 2))
                 }
             }
         }

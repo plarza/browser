@@ -1,3 +1,4 @@
+import AzaUI
 import BrowserKit
 import SwiftUI
 
@@ -29,7 +30,6 @@ struct AddressSheet: View {
         GeometryReader { box in
             VStack(spacing: 6) {
                 field
-                if let page, typed.isEmpty { PageActions(tab: page, act: act).padding(.top, 8) }
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(open, id: \.id) { tab in
@@ -58,24 +58,39 @@ struct AddressSheet: View {
                 }
                 .scrollDismissesKeyboard(.never)
                 .contentMargins(.bottom, box.safeAreaInsets.bottom + 12, for: .scrollContent)
+                // The page's own buttons and what's found stand in one place, and fade into each other.
+                .opacity(showsActions ? 0 : 1)
+                .overlay(alignment: .top) {
+                    if let page { PageActions(tab: page, act: act).padding(.top, 8).opacity(showsActions ? 1 : 0).allowsHitTesting(showsActions) }
+                }
+                .motion(.quick, value: showsActions)
             }
             .padding(.top, 12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .ignoresSafeArea(.keyboard)
         }
         .background {
-            UnevenRoundedRectangle(topLeadingRadius: 38, topTrailingRadius: 38, style: .continuous).fill(Look.panel)
-                .glassEffect(.regular, in: .rect(topLeadingRadius: 38, topTrailingRadius: 38, style: .continuous))
+            UnevenRoundedRectangle(topLeadingRadius: Corner.large, topTrailingRadius: Corner.large, style: .continuous).fill(Look.panel)
+                .glassEffect(.regular, in: .rect(topLeadingRadius: Corner.large, topTrailingRadius: Corner.large, style: .continuous))
                 .ignoresSafeArea()
         }
-        .task(id: typed) {
+        // Within the letter's own frame. History still being read at launch
+        // looks again once it's there.
+        .onChange(of: Lookup(typed: typed, isRead: History.shared.isLoaded), initial: true) {
             var looked = History.shared.complete(typed)
             if let newTab, typed.isEmpty {
                 looked.pages = History.shared.suggestions(after: newTab.after, besides: newTab.besides)
             }
-            if !Task.isCancelled { completion = looked }
+            completion = looked
         }
     }
+
+    private struct Lookup: Equatable {
+        let typed: String
+        let isRead: Bool
+    }
+
+    private var showsActions: Bool { page != nil && typed.isEmpty }
 
     /// Open tabs for what's typed.
     private var open: [Tab] { tabs(typed) }
@@ -121,8 +136,8 @@ private struct PageActions: View {
 
     private func label(_ name: String, _ symbol: String) -> some View {
         VStack(spacing: 5) {
-            Image(systemName: symbol).font(.system(size: 19, weight: .medium)).frame(height: 24)
-            Text(name).font(.caption2.weight(.medium)).lineLimit(1)
+            Image(systemName: symbol).type(.heading).frame(height: 24)
+            Text(name).type(.note).lineLimit(1).minimumScaleFactor(0.75)
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .frame(maxWidth: .infinity, minHeight: 50).contentShape(.rect)
@@ -143,7 +158,7 @@ private struct AddressRow<Icon: View>: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).lineLimit(1)
                     if let detail {
-                        Text(detail).font(.footnote).foregroundStyle(.primary.opacity(0.7)).lineLimit(1)
+                        Text(detail).type(.note).foregroundStyle(Color.quiet).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)

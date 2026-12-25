@@ -17,10 +17,10 @@ extension NSColor {
     /// when selected.
     static func sky(selected: Bool, dark: Bool) -> [NSColor] {
         switch (dark, selected) {
-        case (true, true): [NSColor(red: 0.16, green: 0.30, blue: 0.50, alpha: 1), NSColor(red: 0.12, green: 0.25, blue: 0.44, alpha: 1)]
-        case (true, false): [NSColor(red: 0.12, green: 0.22, blue: 0.36, alpha: 1), NSColor(red: 0.10, green: 0.19, blue: 0.32, alpha: 1)]
-        case (false, true): [NSColor(red: 0.36, green: 0.60, blue: 1, alpha: 1), NSColor(red: 0.45, green: 0.67, blue: 1, alpha: 1)]
-        case (false, false): [NSColor(red: 0.50, green: 0.71, blue: 1, alpha: 1), NSColor(red: 0.60, green: 0.78, blue: 1, alpha: 1)]
+        case (true, true): [NSColor(red: 0.16, green: 0.30, blue: 0.50, alpha: 1), NSColor(red: 0.12, green: 0.25, blue: 0.44, alpha: 1)] // aza: the blue of a tab kept, Persist
+        case (true, false): [NSColor(red: 0.12, green: 0.22, blue: 0.36, alpha: 1), NSColor(red: 0.10, green: 0.19, blue: 0.32, alpha: 1)] // aza: the blue of a tab kept, Persist
+        case (false, true): [NSColor(red: 0.36, green: 0.60, blue: 1, alpha: 1), NSColor(red: 0.45, green: 0.67, blue: 1, alpha: 1)] // aza: the blue of a tab kept, Persist
+        case (false, false): [NSColor(red: 0.50, green: 0.71, blue: 1, alpha: 1), NSColor(red: 0.60, green: 0.78, blue: 1, alpha: 1)] // aza: the blue of a tab kept, Persist
         }
     }
 }

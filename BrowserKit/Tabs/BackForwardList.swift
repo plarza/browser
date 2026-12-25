@@ -1,9 +1,12 @@
+import CoreGraphics
 import Foundation
 
 /// A tab's back and forward list. Browser keeps its own: WebKit's belongs
 /// to one web view, and a wipe throws the web view away.
 public struct BackForwardList: Equatable, Sendable {
     public private(set) var entries: [URL] = []
+    /// How far down each was when it was left.
+    private(set) var places: [CGPoint] = []
     /// Where the tab is in `entries`; -1 before it has been anywhere.
     public private(set) var index = -1
 
@@ -33,15 +36,27 @@ public struct BackForwardList: Equatable, Sendable {
     /// Leaving a blank tab: it stays behind as the first entry.
     mutating func beginBlank() {
         entries = [BackForwardList.blank]
+        places = [.zero]
         index = 0
     }
+
+    /// Where the page showing has been scrolled to.
+    var place: CGPoint {
+        get { index >= 0 ? places[index] : .zero }
+        set { if index >= 0 { places[index] = newValue } }
+    }
+
+    /// The place `offset` entries away was left at.
+    func place(at offset: Int) -> CGPoint { places.indices.contains(index + offset) ? places[index + offset] : .zero }
 
     mutating func record(_ url: URL, as move: Move) {
         switch move {
         case .new:
             guard current != url else { break }
             entries.removeSubrange((index + 1)...)
+            places.removeSubrange((index + 1)...)
             entries.append(url)
+            places.append(.zero)
             index = entries.count - 1
         case .back:
             index = max(0, index - 1)

@@ -1,12 +1,13 @@
+import AzaUI
 import BrowserKit
 import SwiftUI
 import UIKit
 
 /// The tab grid: two columns of cards, in the order of the tabs. Cards
-/// fade out under the clock. Along the bottom, Settings and an address bar
-/// that opens a new tab. It stays laid out under the page, so the page
+/// fade out under its name and the way to Settings. Along the bottom, an
+/// address bar that opens a new tab. It stays laid out under the page, so the page
 /// always knows where its card is.
-final class GridController: UIViewController, UICollectionViewDelegate {
+final class GridController: UIViewController, UICollectionViewDelegate, UICollectionViewDataSourcePrefetching {
     private let browser: Browser
     private let pictures: Pictures
     private unowned let screen: ScreenActions
@@ -16,6 +17,9 @@ final class GridController: UIViewController, UICollectionViewDelegate {
     private let fade = BackdropFade()
     /// With no tabs: where he usually goes at this hour, one tap each.
     private lazy var empty = UIHostingController(rootView: StartPage(browser: browser) { [unowned self] in screen.go($0) })
+    /// Settings, open or not.
+    let door = SettingsDoor.shared
+    private lazy var top = UIHostingController(rootView: GridTop(door: door, screen: screen))
     /// The grid's own bar, which rises as the grid comes.
     let bar = UIView()
     private var following: Observer?
@@ -42,6 +46,7 @@ final class GridController: UIViewController, UICollectionViewDelegate {
         super.viewDidLoad()
         collection.backgroundColor = .clear
         collection.delegate = self
+        collection.prefetchDataSource = self
         collection.alwaysBounceVertical = true
         collection.showsVerticalScrollIndicator = false
         collection.frame = view.bounds
@@ -54,6 +59,11 @@ final class GridController: UIViewController, UICollectionViewDelegate {
         view.addSubview(empty.view)
         empty.didMove(toParent: self)
 
+        addChild(top)
+        top.view.backgroundColor = .clear
+        view.addSubview(top.view)
+        top.didMove(toParent: self)
+
         let content = UIHostingController(rootView: GridBar(browser: browser, screen: screen))
         addChild(content)
         content.view.backgroundColor = .clear
@@ -64,7 +74,7 @@ final class GridController: UIViewController, UICollectionViewDelegate {
         content.didMove(toParent: self)
 
         let registration = UICollectionView.CellRegistration<Card, UUID> { [weak self] card, _, id in
-            guard let self, let tab = browser.tabs.first(where: { $0.id == id }) else { return }
+            guard let self, let tab = browser.tab(id) else { return }
             card.show(tab, in: browser, pictures: pictures) { [weak self] in await self?.browser.closeAsking(tab) ?? false }
             card.isAway = id == away
         }
@@ -76,7 +86,8 @@ final class GridController: UIViewController, UICollectionViewDelegate {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        fade.layout(in: view.bounds, top: view.safeAreaInsets.top)
+        fade.layout(in: view.bounds, top: view.safeAreaInsets.top + GridTop.height)
+        top.view.frame = CGRect(x: 0, y: view.safeAreaInsets.top, width: view.bounds.width, height: GridTop.height)
         empty.view.frame = view.bounds
         let height = Look.barHeight + view.safeAreaInsets.bottom
         bar.bounds = CGRect(x: 0, y: 0, width: view.bounds.width, height: height)
@@ -92,7 +103,7 @@ final class GridController: UIViewController, UICollectionViewDelegate {
             row.interItemSpacing = .fixed(Card.spacing)
             let section = NSCollectionLayoutSection(group: row)
             section.interGroupSpacing = 18
-            section.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: Look.barHeight + 28, trailing: 16)
+            section.contentInsets = NSDirectionalEdgeInsets(top: GridTop.height + 4, leading: 16, bottom: Look.barHeight + 28, trailing: 16)
             return section
         }
     }
@@ -107,7 +118,7 @@ final class GridController: UIViewController, UICollectionViewDelegate {
         snapshot.appendItems(ids)
         guard snapshot.itemIdentifiers != cards.snapshot().itemIdentifiers else { return }
         let showing = view.window != nil && view.alpha > 0
-        UIView.animate(springDuration: Move.duration, bounce: Move.bounce) {
+        UIView.animate(springDuration: Move.duration, bounce: Move.bounce) { // aza: Springs.move, on UIKit's layers
             cards.apply(snapshot, animatingDifferences: showing)
         }
     }
@@ -131,6 +142,11 @@ final class GridController: UIViewController, UICollectionViewDelegate {
     }
 
     // MARK: Cards
+
+    /// Their pictures are read before they scroll in.
+    func collectionView(_ collection: UICollectionView, prefetchItemsAt indexes: [IndexPath]) {
+        pictures.prepare(indexes.compactMap { cards.itemIdentifier(for: $0) })
+    }
 
     func collectionView(_ collection: UICollectionView, didSelectItemAt index: IndexPath) {
         collection.deselectItem(at: index, animated: false)
@@ -165,8 +181,7 @@ final class GridController: UIViewController, UICollectionViewDelegate {
     }
 }
 
-/// Along the bottom of the grid: Settings and an address bar that opens a
-/// new tab.
+/// Along the bottom of the grid: an address bar that opens a new tab.
 private struct GridBar: View {
     let browser: Browser
     unowned let screen: ScreenActions
@@ -174,13 +189,12 @@ private struct GridBar: View {
     var body: some View {
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
-                GlassCircle(symbol: "ellipsis", label: "Settings") { screen.showSettings() }
                 Button {
                     screen.edit(.newTab)
                 } label: {
                     Text(Look.placeholder)
-                        .font(.callout.weight(.medium))
-                        .foregroundStyle(.primary.opacity(0.7))
+                        .type(.body)
+                        .foregroundStyle(Color.quiet)
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .lineLimit(1).minimumScaleFactor(0.875)
                         .padding(.horizontal, 14)
@@ -192,11 +206,11 @@ private struct GridBar: View {
                 .barGlass(.capsule)
                 // Closed the wrong one: it comes back.
                 if browser.canReopenClosedTab {
-                    GlassCircle(symbol: "arrow.uturn.backward", label: "Reopen Closed Tab") { withAnimation(Move.animation()) { browser.reopenClosedTab() } }
-                        .transition(.scale.combined(with: .opacity))
+                    GlassCircle(symbol: "arrow.uturn.backward", label: "Reopen Closed Tab") { AzaUI.move { browser.reopenClosedTab() } }
+                        .transition(.appear)
                 }
             }
-            .animation(Move.animation(), value: browser.canReopenClosedTab)
+            .motion(.move, value: browser.canReopenClosedTab)
             .padding(.horizontal, 16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

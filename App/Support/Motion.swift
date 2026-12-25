@@ -2,7 +2,7 @@ import AppKit
 
 /// Animates a layer property from its current value, the way a view's own
 /// animator would: short and eased.
-enum Motion {
+enum LayerMotion {
     static let ease = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
 
     static func set(_ layer: CALayer?, _ key: String, _ value: Any?, duration: CFTimeInterval = 0.18) {

@@ -1,3 +1,4 @@
+import AzaUI
 import BrowserKit
 import UIKit
 import WebKit
@@ -24,7 +25,7 @@ extension ScreenController: Shell {
     /// Downloads go to `Downloads` in Browser's own folder in the Files app.
     func tab(_ tab: Tab, saveDownload name: String) async -> URL? {
         let file = DownloadsFolder.place(for: name)
-        messages.say("Downloading \(file.lastPathComponent)")
+        Passing.say("Downloading \(file.lastPathComponent)")
         return file
     }
 

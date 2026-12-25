@@ -52,6 +52,9 @@ public final class Tab: NSObject {
     @ObservationIgnored let finder = FindReporter()
     /// Proves a click on a notice's button came from the notice.
     @ObservationIgnored let noticeToken = UUID().uuidString.lowercased()
+    /// What shows is Browser's own word that the page couldn't, not the page: no picture is kept of it.
+    public internal(set) var isNotice = false
+    @ObservationIgnored var retrying: Task<Void, Never>?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     /// Jars given up by turning Persist off, deleted once nothing uses them.
     @ObservationIgnored private var retired: [UUID] = []
@@ -101,6 +104,9 @@ public final class Tab: NSObject {
     public var canGoForward: Bool { backForward.canGoForward }
     public var isPopup: Bool { opener != nil }
 
+    /// Its page is on its way and hasn't drawn yet.
+    public var isArriving: Bool { hasWebView && (loading.expected || loading.provisional || loading.returning || webView.isLoading) }
+
     /// A tab with nowhere to go: it shows the new tab page.
     public var isBlank: Bool { url == nil && pending == nil && !isLoading }
 
@@ -149,24 +155,41 @@ public final class Tab: NSObject {
 
     public func reload() {
         guard let url = backForward.current else { return }
+        let place = backForward.place
         navigate(URLRequest(url: url), as: .reload)
+        loading.place = place
     }
 
     public func goBack() {
         guard let url = backForward.back else { return }
-        navigate(URLRequest(url: url), as: .back, sameSite: true)
+        go(to: url, as: .back, place: backForward.place(at: -1), held: hasWebView ? webView.backForwardList.backItem : nil)
     }
 
     public func goForward() {
         guard let url = backForward.forward else { return }
-        navigate(URLRequest(url: url), as: .forward, sameSite: true)
+        go(to: url, as: .forward, place: backForward.place(at: 1), held: hasWebView ? webView.backForwardList.forwardItem : nil)
+    }
+
+    /// Within a site WebKit often still has the page, whole and where it was
+    /// left: then it's there at once, with nothing to fetch.
+    private func go(to url: URL, as move: BackForwardList.Move, place: CGPoint, held: WKBackForwardListItem?) {
+        if let held, held.url == url, page == nil, url.isWeb, url.scheme?.lowercased() == "https" || Site.isLoopback(url.host), resume(held, as: move) { return }
+        navigate(URLRequest(url: url), as: move, sameSite: true)
+        if place != .zero { loading.place = place }
+    }
+
+    /// The page came to rest, scrolled to `place`.
+    func scrolled(to place: CGPoint) {
+        guard page == nil, !loading.provisional, !loading.returning, loading.place == nil, place != backForward.place else { return }
+        backForward.place = place
     }
 
     public func stop() { if hasWebView { webView.stopLoading() } }
 
     /// Restored at launch, asleep until first shown. `kept`: a Persist
     /// tab's jar from the last session.
-    func restore(_ url: URL, title: String?, kept: UUID?) {
+    func restore(_ url: URL, title: String?, place: CGPoint, kept: UUID?) {
+        restoredPlace = place
         if let kept {
             own = .kept(kept)
             persisting = true
@@ -176,33 +199,33 @@ public final class Tab: NSObject {
         self.title = title ?? url.host ?? ""
     }
 
+    /// Where a tab from the last session was scrolled to, until it's shown.
+    @ObservationIgnored private var restoredPlace = CGPoint.zero
+    /// How far down its page is, for the next launch.
+    var place: CGPoint { pending == nil || isAsleep ? backForward.place : restoredPlace }
+
     /// Loads a restored or sleeping tab's address, if it has one waiting.
     /// A sleeping tab wakes in the identity it slept in, showing the page as
     /// it left it until the page is there again, at the place it was.
     public func wake() {
         guard let pending else { return }
-        guard let nap else { return load(pending, as: .reload) }
-        self.nap = nil
-        webView = Tab.makeWebView(Engine.configuration(for: identity))
-        attach(replacing: nil, handover: false)
-        if let picture = nap.picture { view.hold(picture: picture) }
-        if nap.place != .zero { loading.place = nap.place }
-        resume(pending)
+        let place = place
+        if isAsleep {
+            isAsleep = false
+            webView = Tab.makeWebView(Engine.configuration(for: identity))
+            attach(replacing: nil, handover: false)
+            resume(pending)
+        } else {
+            load(pending, as: .reload)
+        }
+        if place != .zero { loading.place = place }
+        view.holdPicture(of: id)
     }
 
     // MARK: Sleeping
 
-    /// What a sleeping tab keeps of its page.
-    private struct Nap {
-        /// The page as it looked, small enough to keep for a hundred tabs.
-        var picture: Data?
-        /// How far it was scrolled.
-        var place = CGPoint.zero
-    }
-
     /// Let go of its page while out of sight (see `sleep`).
-    private var nap: Nap?
-    public var isAsleep: Bool { nap != nil }
+    public private(set) var isAsleep = false
 
     /// What every tab without a page has for a web view: one, closed, so
     /// no process, shared by them all.
@@ -223,53 +246,46 @@ public final class Tab: NSObject {
     /// Out of sight long enough: the page is let go, and its web content
     /// process with it, which is nearly all the memory and every bit of CPU
     /// a tab costs. The tab keeps its identity (cookies and storage stay in
-    /// its session), its address, title and back and forward list, a picture
-    /// of the page and its place in it; shown again, it loads where it was,
+    /// its session), its address, title and back and forward list; shown again, it loads where it was,
     /// as Chrome's Memory Saver and Firefox for iOS do. Not a tab playing
     /// sound, using the camera or microphone, loading, or with a popup that
     /// shares its page.
     ///
-    /// `at once`: the system is short of memory, and taking pictures first
-    /// would need more.
-    func sleep(atOnce: Bool = false) {
+    /// Its picture is on disk from when it was last left (`PagePictureFiles`),
+    /// its place in its back and forward list.
+    func sleep() {
         guard maySleep else { return }
-        guard !atOnce else { return doze(Nap()) }
-        let page = webView
-        Task { [weak self] in
-            var nap = Nap()
-            nap.picture = await PagePicture.take(of: page)
-            if let place = try? await page.evaluateJavaScript("[scrollX, scrollY]", in: nil, contentWorld: .defaultClient) as? [Double], place.count == 2 {
-                nap.place = CGPoint(x: place[0], y: place[1])
-            }
-            // Shown again, or on its way somewhere, while that was taken.
-            guard let self, page === webView, browser?.selected !== self, maySleep else { return }
-            doze(nap)
-            Browser.emptyProcessCache()
-        }
-    }
-
-    private func doze(_ nap: Nap) {
         let old = webView, url = url
         detach(old)
         view.clear()
         Tab.closePage(old)
         webView = Tab.none
         pending = url
-        self.nap = nap
+        isAsleep = true
+        Browser.emptyProcessCache()
     }
 
-    /// Back where it was scrolled to before it slept, once the page is
-    /// long enough to reach there; given up as soon as someone scrolls.
-    func returnToPlace() {
-        guard let place = loading.place else { return }
+    /// Back where it was scrolled to, once the page is long enough to reach
+    /// there; given up after a second, or as soon as someone scrolls. `then`:
+    /// the page can be shown.
+    func returnToPlace(then shown: @escaping () -> Void) {
+        guard let place = loading.place else { return shown() }
         loading.place = nil
-        let script = """
-        (() => { const x = \(place.x), y = \(place.y), end = Date.now() + 4000; let last = null;
-          const go = () => { if (last !== null && Math.abs(scrollY - last) > 2) return;
-            scrollTo(x, y); last = scrollY; if (Math.abs(last - y) > 2 && Date.now() < end) setTimeout(go, 64); };
-          go(); })()
+        loading.returning = true
+        let page = webView, script = """
+        const end = performance.now() + 1000; let last = null;
+        for (;;) {
+          if (last !== null && Math.abs(scrollY - last) > 2) return;
+          scrollTo({left: x, top: y, behavior: 'instant'}); last = scrollY;
+          if (Math.abs(last - y) <= 2 || performance.now() > end) return;
+          await new Promise(done => setTimeout(done, 32));
+        }
         """
-        webView.evaluateJavaScript(script, in: nil, in: .defaultClient, completionHandler: nil)
+        backForward.place = place
+        Task {
+            _ = try? await page.callAsyncJavaScript(script, arguments: ["x": place.x, "y": place.y], in: nil, contentWorld: .defaultClient)
+            shown()
+        }
     }
 
     /// Closing destroys the session: the web view goes, and a Persist tab's
@@ -281,7 +297,7 @@ public final class Tab: NSObject {
         dropRetired()
         for popup in popups { popup.close() }
         popups = []
-        nap = nil
+        isAsleep = false
         if hasWebView {
             detach(webView)
             Tab.closePage(webView)
@@ -323,7 +339,7 @@ public final class Tab: NSObject {
     /// `handover`: the old page stays up until the new one draws.
     func replaceWebView(with configuration: WKWebViewConfiguration, handover: Bool = true) {
         page = nil
-        nap = nil
+        isAsleep = false
         let old = hasWebView ? webView : nil
         if let old { detach(old, keepOnScreen: true) }
         // A popup's jar is its opener's; once the opener moves on, the
@@ -361,6 +377,7 @@ public final class Tab: NSObject {
                 tab.progress = webView.estimatedProgress
             },
         ]
+        webView.showsGround(false)
         view.show(webView, replacing: handover ? old : nil)
         browser?.shell?.tab(self, didReplace: old)
     }

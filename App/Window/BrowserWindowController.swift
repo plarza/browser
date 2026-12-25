@@ -87,7 +87,7 @@ final class BrowserWindowController: NSWindowController {
     private func connect() {
         sidebar.addressField.onSubmit = { [weak self] text in self?.go(text) }
         sidebar.addressField.onEscape = { [weak self] in self?.focusPage() }
-        sidebar.onResize = { [weak self] in self?.placeGlass(animated: $0) }
+        sidebar.onResize = { [weak self] in self?.placeGlass() }
         sidebar.downloadRows.onShowAll = { [weak self] in self?.show(.downloads) }
         sidebar.actionBar.scriptsMenu.onOpenUserscripts = { [weak self] in self?.show(.userscripts) }
         pageArea.findBar.onClose = { [weak self] in
@@ -109,6 +109,9 @@ final class BrowserWindowController: NSWindowController {
             Observer { [weak self] in
                 guard let self, let tab = browser.selected else { return }
                 window?.title = tab.title.isEmpty ? "Browser" : tab.title
+            },
+            Observer { [weak self] in
+                if let problem = Records.shared.problem { self?.sidebar.addressField.flash("Can't save: \(problem)") }
             },
             Observer { [weak self] in
                 guard let self else { return }
@@ -145,12 +148,12 @@ final class BrowserWindowController: NSWindowController {
         behind.page.isActive = !on
         behind.window.isActive = on
         sidebar.isClear = on
-        placeGlass(animated: false)
+        placeGlass()
     }
 
-    /// The glass lies under the sidebar, as wide as it is, and goes when it does.
-    private func placeGlass(animated: Bool) {
-        newTabPage.setGlassWidth(fills && sidebar.isShown ? sidebar.width : 0, animated: animated)
+    /// The glass lies under the sidebar, as wide as what shows of it.
+    private func placeGlass() {
+        newTabPage.setGlassWidth(fills ? sidebar.showing : 0)
     }
 
     // MARK: Going places

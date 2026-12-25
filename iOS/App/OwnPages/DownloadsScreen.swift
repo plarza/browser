@@ -1,3 +1,4 @@
+import AzaUI
 import BrowserKit
 import QuickLook
 import SwiftUI
@@ -11,39 +12,30 @@ struct DownloadsScreen: View {
 
     var body: some View {
         let downloads = Downloads.shared
-        List {
-            ForEach(downloads.items) { item in
-                DownloadRow(item: item) {
-                    if item.state == .finished { previewed = item.file }
-                }
-                .swipeActions {
-                    if item.state == .active {
-                        Button("Cancel", role: .destructive) { cancelling = item }
-                    } else {
-                        Button("Remove", role: .destructive) { downloads.remove(item) }
+        ScrollView {
+            if !downloads.items.isEmpty {
+                AzaUI.Card {
+                    ForEach(downloads.items) { item in
+                        DownloadRow(item: item) {
+                            if item.state == .finished { previewed = item.file }
+                        }
+                        .swipes(left: item.state == .active
+                            ? AzaUI.SwipeAction("Cancel", "xmark") { cancelling = item }
+                            : AzaUI.SwipeAction("Remove", "trash", red: true) { downloads.remove(item) })
                     }
                 }
+                .padding(.horizontal, Measure.edge).padding(.vertical, Space.x8)
             }
         }
         .overlay {
-            if downloads.items.isEmpty {
-                ContentUnavailableView("No Downloads", systemImage: "arrow.down.circle")
-            }
+            if downloads.items.isEmpty { Says("arrow.down.circle", "No downloads", "What you save from a page is kept here.") {} }
         }
         .toolbar {
             Button("Clear") { clearing = true }.disabled(downloads.items.isEmpty)
         }
-        .alert("Clear downloads?", isPresented: $clearing) {
-            Button("Clear", role: .destructive) { downloads.clear() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("The files stay in the Files app.")
-        }
-        .alert("Cancel this download?", isPresented: Binding { cancelling != nil } set: { if !$0 { cancelling = nil } }, presenting: cancelling) { item in
-            Button("Cancel Download", role: .destructive) { downloads.cancel(item) }
-            Button("Keep Downloading", role: .cancel) {}
-        } message: { item in
-            Text(item.name)
+        .asks($clearing, Setting.Question("Clear downloads?", "The files stay in the Files app.", yes: "Clear")) { downloads.clear() }
+        .asks(Binding { cancelling != nil } set: { if !$0 { cancelling = nil } }, Setting.Question("Cancel this download?", cancelling?.name, yes: "Cancel download")) {
+            if let item = cancelling { downloads.cancel(item) }
         }
         .quickLookPreview($previewed)
     }
@@ -56,15 +48,12 @@ private struct DownloadRow: View {
 
     var body: some View {
         Button(action: open) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.name).lineLimit(1).truncationMode(.middle)
-                Text(status).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                if item.state == .active {
-                    ProgressView(value: item.fraction)
-                }
+            VStack(spacing: 0) {
+                Row(item.name, detail: status)
+                if item.state == .active { AzaUI.Bar(item.fraction ?? 0).padding(.horizontal, Measure.inset).padding(.bottom, Space.x8) }
             }
         }
-        .tint(.primary)
+        .buttonStyle(PressStyle())
     }
 
     private var status: String {

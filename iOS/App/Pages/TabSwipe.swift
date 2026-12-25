@@ -1,3 +1,4 @@
+import AzaUI
 import BrowserKit
 import SwiftUI
 import UIKit
@@ -49,6 +50,7 @@ final class TabSwipe {
             // tab's while the pages carry on to rest.
             browser.select(target)
             pages.update()
+            Haptic.tick.play()
         }
         settle(velocity: velocity)
     }
@@ -69,8 +71,8 @@ final class TabSwipe {
     private func settle(velocity: CGFloat) {
         let offset = move.value
         let index = CGFloat(browser.index(of: browser.selected) ?? 0)
-        withAnimation(Move.animation(velocity: offset == 0 ? 0 : -velocity / offset)) { bar.position = index }
-        move.spring(to: 0, velocity: velocity) { [bar] in bar.position = nil }
+        withAnimation(Move.animation(velocity: offset == 0 ? 0 : -velocity / offset)) { bar.position = index } // aza: in step with the page's own layers
+        move.carry(to: 0, velocity: velocity) { [bar] in bar.position = nil }
     }
 
     /// The stack deals along with the finger, and the address changes as

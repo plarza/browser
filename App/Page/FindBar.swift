@@ -1,3 +1,4 @@
+import AzaUI
 import AppKit
 import BrowserKit
 
@@ -17,7 +18,7 @@ final class FindBar: NSGlassEffectView, NSSearchFieldDelegate {
     init(browser: Browser) {
         self.browser = browser
         super.init(frame: .zero)
-        cornerRadius = 20
+        cornerRadius = Corner.medium
         let body = NSView()
         contentView = body
         field.placeholderString = "Find on page"
@@ -66,8 +67,24 @@ final class FindBar: NSGlassEffectView, NSSearchFieldDelegate {
         return button
     }
 
-    func present() { isHidden = false }
-    func dismiss() { isHidden = true }
+    private var isWanted = false
+
+    func present() { want(true) }
+    func dismiss() { want(false) }
+
+    /// It fades, and can be asked back while it goes.
+    private func want(_ wanted: Bool) {
+        guard wanted != isWanted else { return }
+        isWanted = wanted
+        if wanted, isHidden {
+            alphaValue = 0
+            isHidden = false
+        }
+        // In hundredths, for the spring's idea of what's too little to see.
+        fade.carry(to: wanted ? 100 : 0, in: self) { [weak self] in if let self, !isWanted { isHidden = true } }
+    }
+
+    private lazy var fade = Move { [weak self] in self?.alphaValue = $0 / 100 }
 
     func focus() {
         window?.makeFirstResponder(field)

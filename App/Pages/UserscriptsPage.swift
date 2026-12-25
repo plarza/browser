@@ -1,3 +1,4 @@
+import AzaUI
 import AppKit
 import BrowserKit
 import SwiftUI
@@ -83,7 +84,7 @@ struct UserscriptsPage: View {
                     Button("New Script", action: create).buttonBorderShape(.capsule)
                     Button("Import…") { model.chooseImport() }.buttonBorderShape(.capsule)
                 }
-                if let report = model.importReport { Text(report).font(.caption).foregroundStyle(.secondary) }
+                if let report = model.importReport { Text(report).type(.note).foregroundStyle(Color.quiet) }
             }
         } else {
             HStack(spacing: 0) {
@@ -114,8 +115,8 @@ struct UserscriptsPage: View {
             .padding(.bottom, 8)
             if let report = model.importReport {
                 Text(report)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .type(.note)
+                    .foregroundStyle(Color.quiet)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 14)
                     .padding(.bottom, 6)
@@ -159,7 +160,7 @@ private struct ScriptRow: View {
                 .labelsHidden()
             VStack(alignment: .leading, spacing: 1) {
                 Text(script.name).lineLimit(1)
-                Text(script.meta.sites).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(script.meta.sites).type(.note).foregroundStyle(Color.quiet).lineLimit(1)
             }
             Spacer(minLength: 0)
             if edited {
@@ -168,7 +169,7 @@ private struct ScriptRow: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .background(selected ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 7))
+        .background(selected ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: Corner.small))
         .contentShape(Rectangle())
     }
 }
@@ -184,12 +185,12 @@ private struct ScriptEditor: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(script.name).font(.headline).lineLimit(1)
+                    Text(script.name).type(.strong).lineLimit(1)
                     Text([meta.version, meta.sites].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .type(.note).foregroundStyle(Color.quiet).lineLimit(1)
                 }
                 Spacer()
-                if edited { Text("Edited").font(.caption).foregroundStyle(.secondary) }
+                if edited { Text("Edited").type(.note).foregroundStyle(Color.quiet) }
                 Button("Revert") { model.revert(script.id) }
                     .buttonBorderShape(.capsule)
                     .disabled(!edited)
@@ -205,8 +206,8 @@ private struct ScriptEditor: View {
             .padding(.vertical, 10)
             if let error = model.errors[script.id] {
                 Text(error)
-                    .font(.callout)
-                    .foregroundStyle(.red)
+                    .type(.detail)
+                    .foregroundStyle(Color.bad)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 14)
                     .padding(.bottom, 8)

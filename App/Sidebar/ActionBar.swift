@@ -1,3 +1,4 @@
+import AzaUI
 import AppKit
 import BrowserKit
 import WebKit
@@ -61,7 +62,7 @@ final class ActionBar: NSView {
         badge.textColor = .white
         badge.wantsLayer = true
         badge.layer?.backgroundColor = NSColor.systemRed.cgColor
-        badge.layer?.cornerRadius = 4
+        badge.layer?.cornerRadius = Corner.small / 2
         badge.translatesAutoresizingMaskIntoConstraints = false
         return badge
     }

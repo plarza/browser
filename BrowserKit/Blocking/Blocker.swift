@@ -17,12 +17,15 @@ public final class Blocker {
     public private(set) var trouble: String?
     /// How many rules the lists compiled into.
     public private(set) var ruleCount = 0
+    /// How each list came out the last time they were fetched, by its address: how many rules it has, or nil if it couldn't be.
+    public private(set) var standing: [String: Int?] = [:]
     /// A fetch and compile is under way.
     public private(set) var isRefreshing = false
     /// When the lists were last fetched.
     public private(set) var lastFetched: Date?
 
     @ObservationIgnored private let lists = RuleLists()
+    @ObservationIgnored private var refreshing: Task<Void, Never>?
 
     /// Raised when the same lists compile into different rules, so lists
     /// compiled by an older Browser are compiled again at launch.
@@ -33,6 +36,7 @@ public final class Blocker {
         // The lists in force were compiled by an earlier launch, which
         // left their count beside them.
         ruleCount = Store.read(Int.self, "filters-rules.json") ?? 0
+        standing = Store.read([String: Int?].self, "filters-standing.json") ?? [:]
     }
 
     /// Every tab's content controller comes from here, so every tab gets
@@ -41,39 +45,61 @@ public final class Blocker {
         lists.controller()
     }
 
-    /// Loads the compiled lists and keeps them fresh: once at launch.
+    /// The lists older than this are fetched while Browser is in use: this device was never idle on power.
+    private static let stale: TimeInterval = 8 * 24 * 60 * 60
+    static let day: TimeInterval = 24 * 60 * 60
+
+    /// Loads the compiled lists: once at launch. They're kept fresh while the device is idle (`Nightly`).
     public func start() {
         Task {
             await lists.load()
             let scriptlets = await Task.detached { Store.read(ScriptletRules.self, "scriptlets.json") }.value
             if let scriptlets { Scriptlets.shared.rules = scriptlets }
-            refresh(force: scriptlets == nil || Store.read(Int.self, "filters-format.json") != Blocker.format)
-            while true {
-                // Until the next day's fetch is due; an hour at most, since
-                // the Mac's clock runs on while it sleeps and this doesn't.
-                let due = (lastFetched ?? .now).addingTimeInterval(24 * 60 * 60).timeIntervalSinceNow
-                try? await Task.sleep(for: .seconds(min(max(due, 60), 60 * 60)), tolerance: .seconds(10 * 60))
-                refresh(force: false)
-            }
+            if scriptlets == nil || Store.read(Int.self, "filters-format.json") != Blocker.format { refresh(force: true) }
+            if Date().timeIntervalSince(lastFetched ?? .distantPast) > Blocker.stale { refresh(force: false) }
+            Nightly.schedule()
         }
     }
 
     /// Fetch and compile when a day has passed, or now when `force`.
     public func refresh(force: Bool) {
-        guard !isRefreshing, force || Date().timeIntervalSince(lastFetched ?? .distantPast) > 24 * 60 * 60 else { return }
+        guard !isRefreshing, force || Date().timeIntervalSince(lastFetched ?? .distantPast) > Blocker.day else { return }
         isRefreshing = true
         let urls = Blocker.filterLists
         // A day's update is half a minute of a core nobody waits for: on
         // the slow, cool cores, behind everything else. The first lists,
         // and ones someone asked for, are waited for.
         let priority: TaskPriority = force || ruleCount == 0 ? .userInitiated : .background
-        Task(priority: priority) {
+        refreshing = Task(priority: priority) {
             await update(from: urls, priority: priority)
             isRefreshing = false
             // Edited while this was under way: what was just compiled isn't
             // the lists Settings has now.
             if urls != Blocker.filterLists { refresh(force: true) }
         }
+    }
+
+    /// The lists fetched and compiled now, because he asked; back when it's done.
+    public func updateNow() async {
+        refresh(force: true)
+        await refreshing?.value
+    }
+
+    /// The day's update, if it's due; back when it's done.
+    func refreshed() async {
+        refresh(force: false)
+        await refreshing?.value
+    }
+
+    /// Lines that are rules: not empty, a comment or a heading.
+    nonisolated private static func counted(_ lists: [FilterList], of urls: [URL]) -> [String: Int?] {
+        var all = Dictionary(urls.map { ($0.absoluteString, Int?.none) }) { first, _ in first }
+        for list in lists {
+            all[list.url.absoluteString] = .some(list.text.utf8.split(separator: UInt8(ascii: "\n")).count { line in
+                line.first != UInt8(ascii: "!") && line.first != UInt8(ascii: "[") && line.first != UInt8(ascii: "\r")
+            })
+        }
+        return all
     }
 
     /// What the fetched lists say, in short.
@@ -93,6 +119,8 @@ public final class Blocker {
     private func update(from urls: [URL], priority: TaskPriority) async {
         let fetched = await FilterList.fetch(urls)
         guard !fetched.isEmpty else { trouble = "Couldn't fetch any filter list."; return }
+        standing = await Task.detached(priority: priority) { Blocker.counted(fetched, of: urls) }.value
+        Store.write(standing, "filters-standing.json")
         // The same lists as last time, compiled by this Browser: nothing to
         // compile. Most days most lists haven't changed, and compiling them
         // all is half a minute of a whole core.

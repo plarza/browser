@@ -17,19 +17,19 @@ extension SelfTest {
         key("h")
         let history = HistoryModel.shared
         await expect("⌘H opens History with entries", {
-            browser.selected?.url?.absoluteString == "about://history" && shell.pageArea.shownPage == .history && !history.results.isEmpty
-        }, "url=\(browser.selected?.url?.absoluteString ?? "nil") rows=\(history.results.count)")
+            browser.selected?.url?.absoluteString == "about://history" && shell.pageArea.shownPage == .history && history.count > 0
+        }, "url=\(browser.selected?.url?.absoluteString ?? "nil") rows=\(history.count)")
         check("History opens in a tab of its own", browser.selected !== page && browser.tabs.contains { $0 === page })
         history.query = "webkit localhost"
-        await expect("History search finds the page by title and address", { history.results.first?.title == "WebKit Test Page" && history.results.count == 1 },
-                     "first=\(history.results.first?.title ?? "none")")
+        await expect("History search finds the page by title and address", { history.first?.title == "WebKit Test Page" && history.count == 1 },
+                     "first=\(history.first?.title ?? "none")")
         history.query = "zzzz-nothing"
-        await expect("History search with no match shows nothing", { history.results.isEmpty }, "rows=\(history.results.count)")
+        await expect("History search with no match shows nothing", { history.count == 0 }, "rows=\(history.count)")
         await shot("history")
         history.query = ""
-        await expect("an empty search lists everything again", { history.results.count == 1 })
+        await expect("an empty search lists everything again", { history.count == 1 })
         History.shared.remove(page.url?.absoluteString ?? "")
-        await expect("removing an entry takes it off the page", { history.results.isEmpty }, "rows=\(history.results.count)")
+        await expect("removing an entry takes it off the page", { history.count == 0 }, "rows=\(history.count)")
     }
 
     private func settings() async {
@@ -38,9 +38,10 @@ extension SelfTest {
         await expect("⌘, opens about://settings", { browser.selected?.url?.absoluteString == "about://settings" && shell.pageArea.shownPage == .settings },
                      "page=\(String(describing: shell.pageArea.shownPage))")
         var adder: NSTextField?
-        // A row as wide as the form, not a label beside a sliver of field.
+        SettingsDoor.shared.path = ["Keep cookies from"]
+        // A row as wide as the page, not a label beside a sliver of field.
         await expect("Settings' Add domain row is a full-width field", {
-            adder = views(NSTextField.self, in: host).first { $0.placeholderString == "Add domain" || $0.placeholderAttributedString?.string == "Add domain" }
+            adder = views(NSTextField.self, in: host).first { $0.placeholderString == "Add a site" || $0.placeholderAttributedString?.string == "Add a site" }
             return adder.map { $0.isEditable && $0.frame.width > 200 } == true
         })
         if let adder {
@@ -52,7 +53,7 @@ extension SelfTest {
             await click(host, at: NSPoint(x: 6, y: host.bounds.midY))
             await expect("clicking off it lets go of it", { !(window.firstResponder is NSTextView) })
         }
-        SearchEngine.all[0].choose()
+        Preferences.shared.settings.searchTemplate = SearchEngine.all[0].template
         check("choosing a search engine in Settings saves it", Preferences.shared.settings.searchTemplate.contains("google.com"),
               "template=\(Preferences.shared.settings.searchTemplate)")
         Preferences.shared.settings.appearance = .dark

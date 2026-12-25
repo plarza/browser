@@ -10,6 +10,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         UserDefaults.standard.set("en_US", forKey: "AppleLocale")
         // The store opens while UIKit starts; the first screen needs what's in it.
         Records.open()
+        Nightly.register()
         Blocker.shared.start()
         Userscripts.shared.start()
         return true

@@ -49,6 +49,6 @@ final class GridOpening {
     /// at the finger's speed.
     func ended(speed: CGFloat, then landed: @escaping () -> Void) {
         let speed = speed / GridOpening.pull
-        move.spring(to: move.value + speed * 0.15 > 0.4 ? 1 : 0, velocity: speed, then: landed)
+        move.carry(to: move.value + speed * 0.15 > 0.4 ? 1 : 0, velocity: speed, then: landed)
     }
 }

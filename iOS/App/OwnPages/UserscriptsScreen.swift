@@ -1,3 +1,4 @@
+import AzaUI
 import BrowserKit
 import SwiftUI
 
@@ -11,7 +12,7 @@ struct UserscriptsScreen: View {
                 Toggle(isOn: Binding { script.enabled } set: { userscripts.setEnabled(script.id, $0) }) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(script.name).lineLimit(1)
-                        Text(script.meta.sites).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        Text(script.meta.sites).type(.note).foregroundStyle(Color.quiet).lineLimit(1)
                     }
                 }
             }
@@ -21,7 +22,7 @@ struct UserscriptsScreen: View {
         }
         .overlay {
             if userscripts.scripts.isEmpty {
-                ContentUnavailableView("No Userscripts", systemImage: "curlybraces")
+                ContentUnavailableView("No userscripts", systemImage: "curlybraces")
             }
         }
     }

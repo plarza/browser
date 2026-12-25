@@ -30,6 +30,9 @@ final class NewTabPage: NSView {
     }
 
     private var shown: Source?
+    /// The picture at half the screen's size, kept while something else shows:
+    /// a new tab has it in its first frame, and the sharp one takes its place.
+    private var ready: (source: Source, picture: CGImage)?
     /// The blur last asked for, and whether one is being made. One at a time,
     /// always of the latest ask, so dragging the slider never queues work.
     private var wantedBlur: Blur?
@@ -65,32 +68,45 @@ final class NewTabPage: NSView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    /// The glass under the sidebar, as wide as it is; it slides with the
-    /// sidebar when `animated`, inside the sidebar's own animation.
-    func setGlassWidth(_ width: CGFloat, animated: Bool) {
+    /// The glass under the sidebar, as wide as the part of it that shows.
+    func setGlassWidth(_ width: CGFloat) {
         guard width != glassWidth else { return }
         glassWidth = width
-        let frame = NSRect(x: 0, y: 0, width: width, height: bounds.height)
-        if animated { glass.animator().frame = frame } else { glass.frame = frame }
+        glass.frame = NSRect(x: 0, y: 0, width: width, height: bounds.height)
     }
 
     private func show(_ settings: Settings, imageVersion: Int) {
         self.settings = settings
         frost.isHidden = settings.newTabPage != .blank
         picture.isHidden = settings.newTabPage != .image
-        layer?.backgroundColor = settings.newTabPage == .color ? NSColor(hex: settings.newTabColor).cgColor : NSColor.clear.cgColor
+        layer?.backgroundColor = settings.newTabPage == .color ? NSColor(hex: settings.newTabColor).cgColor : NSColor.clear.cgColor // aza: the colour he chose
         let source = Preferences.shared.newTabImageInUse.map { Source(image: $0, version: imageVersion) }
         // Decoded only while it shows, at the screen's size: a 4K picture
         // held decoded behind every page was 32 MB for nothing.
         if settings.newTabPage == .image, !isHidden, source != shown {
             shown = source
+            if let ready, ready.source == source { CATransaction.run { picture.contents = ready.picture } }
             let pixels = (window?.screen ?? NSScreen.main).map { max($0.frame.width, $0.frame.height) * $0.backingScaleFactor } ?? 3000
             Task.detached(priority: .userInitiated) { [weak self] in
+                let small = source.flatMap { NewTabPage.decode($0.image, longestSide: pixels / 2) }
+                await MainActor.run {
+                    guard let self, let source, let small else { return }
+                    self.ready = (source, small)
+                    if self.shown == source, self.picture.contents == nil { CATransaction.run { self.picture.contents = small } }
+                }
                 let image = source.flatMap { NewTabPage.decode($0.image, longestSide: pixels) }
                 await MainActor.run {
                     guard let self, self.shown == source else { return }
-                    self.picture.contents = image
+                    CATransaction.run { self.picture.contents = image }
                 }
+            }
+        }
+        // Before the first new tab is asked for: it has its picture in its first frame, too.
+        if settings.newTabPage == .image, isHidden, let source, ready?.source != source {
+            let pixels = (window?.screen ?? NSScreen.main).map { max($0.frame.width, $0.frame.height) * $0.backingScaleFactor / 2 } ?? 1500
+            Task.detached(priority: .utility) { [weak self] in
+                guard let small = NewTabPage.decode(source.image, longestSide: pixels) else { return }
+                await MainActor.run { if self?.ready?.source != source { self?.ready = (source, small) } }
             }
         }
         updateTint()

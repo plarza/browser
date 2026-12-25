@@ -1,3 +1,4 @@
+import AzaUI
 import UIKit
 
 /// The page as a picture, standing in for it wherever the page itself
@@ -52,7 +53,7 @@ final class ShrunkPage: UIView {
         isStandingIn = false
         leaving += 1
         let number = leaving
-        UIView.animate(withDuration: 0.12, delay: 0, options: .curveEaseOut) {
+        UIView.animate(springDuration: Springs.touch.duration, options: .allowUserInteraction) { // aza: Springs.touch, on a UIKit view
             self.alpha = 0
         } completion: { _ in
             guard self.leaving == number else { return }

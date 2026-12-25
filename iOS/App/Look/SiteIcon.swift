@@ -1,3 +1,4 @@
+import AzaUI
 import BrowserKit
 import SwiftUI
 
@@ -9,7 +10,7 @@ struct SiteIcon: View {
     var body: some View {
         if let icon = InternalPage(url) == nil ? Favicons.shared.icon(for: url) : Favicons.browser {
             Image(uiImage: icon).resizable().interpolation(.high).scaledToFit()
-                .clipShape(.rect(cornerRadius: 3.5, style: .continuous))
+                .clipShape(.rect(cornerRadius: Corner.small / 2, style: .continuous))
         } else {
             Image(systemName: "globe").resizable().scaledToFit().foregroundStyle(.tertiary)
         }

@@ -9,20 +9,20 @@ typealias Settings = BrowserKit.Settings
 /// The measures and colours the screens share.
 enum Look {
     /// Persist's blue, the Mac's: a ring on the address bar and the card.
-    static let persist = UIColor(red: 0x5C / 255, green: 0x99 / 255, blue: 1, alpha: 1)
+    static let persist = UIColor(red: 0x5C / 255, green: 0x99 / 255, blue: 1, alpha: 1) // aza: Persist's blue, a mode of a tab, not the accent
     /// The glass's own tone, light and dark, three quarters solid.
-    static let barGround = Color(uiColor: ground())
+    static let barGround = Color(uiColor: ground()) // aza: how much of a page shows through its glass; no other app lies over pages
 
     /// A panel's ground under its glass: solid enough that a bright page behind it doesn't turn it to mud.
-    static let panel = Color(uiColor: panelGround())
+    static let panel = Color(uiColor: panelGround()) // aza: how much of a page shows through its glass; no other app lies over pages
 
     private nonisolated static func panelGround() -> UIColor {
-        UIColor { @Sendable traits in traits.userInterfaceStyle == .dark ? UIColor(white: 0.11, alpha: 0.94) : UIColor(white: 0.98, alpha: 0.86) }
+        UIColor { @Sendable traits in traits.userInterfaceStyle == .dark ? UIColor(white: 0.11, alpha: 0.94) : UIColor(white: 0.98, alpha: 0.86) } // aza: how much of a page shows through its glass; no other app lies over pages
     }
 
     /// The system asks for the colour on whatever thread draws: a closure of the main actor's would stop the app there.
     private nonisolated static func ground() -> UIColor {
-        UIColor { @Sendable traits in UIColor(white: traits.userInterfaceStyle == .dark ? 0.14 : 0.97, alpha: 0.75) }
+        UIColor { @Sendable traits in UIColor(white: traits.userInterfaceStyle == .dark ? 0.14 : 0.97, alpha: 0.75) } // aza: how much of a page shows through its glass; no other app lies over pages
     }
 
     /// A card's corners in the grid.
@@ -92,7 +92,7 @@ extension Browser {
 }
 
 extension Color {
-    static let persist = Color(uiColor: Look.persist)
+    static let persist = Color(uiColor: Look.persist) // aza: Persist's blue, a mode of a tab, not the accent
 
     /// `#RRGGBB`, as Settings keeps the new tab page's colour.
     init(hex: String) {

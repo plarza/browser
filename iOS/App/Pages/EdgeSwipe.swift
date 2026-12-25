@@ -1,3 +1,4 @@
+import AzaUI
 import BrowserKit
 import UIKit
 
@@ -17,6 +18,8 @@ final class EdgeSwipe: NSObject, UIGestureRecognizerDelegate {
     /// it is going.
     private var swipe: (back: Bool, tab: Tab, target: UIView)?
     private var grabbedAt: CGFloat = 0
+    /// Let go, and on its way to the other page.
+    private var finishing = false
     /// How far along the swipe is, in points from the edge.
     private lazy var move = Move(in: pages.view, moving: { [unowned self] in [pages.page] + (swipe.map { [$0.target] } ?? []) }) { [unowned self] in place($0) }
 
@@ -70,6 +73,12 @@ final class EdgeSwipe: NSObject, UIGestureRecognizerDelegate {
             // Counted from here, so the page doesn't jump by the distance
             // the finger went before the drag was known for a swipe.
             edge.setTranslation(.zero, in: pages.view)
+            // The one before is all but there: done with, so going back twice takes no waiting.
+            if finishing, move.shown > pages.view.bounds.width * 0.75, let tab = swipe?.tab, tab.backForward.entries.indices.contains(tab.backForward.index + (back ? -2 : 2)) {
+                move.set(pages.view.bounds.width)
+                landed(finished: true)
+            }
+            finishing = false
             if swipe == nil { begin(back: back) }
             grabbedAt = move.hold()
         case .changed:
@@ -77,7 +86,7 @@ final class EdgeSwipe: NSObject, UIGestureRecognizerDelegate {
         case .ended:
             end(speed: speed)
         case .cancelled, .failed:
-            end(speed: -.greatestFiniteMagnitude)
+            end(speed: 0, cancelled: true)
         default:
             break
         }
@@ -103,8 +112,12 @@ final class EdgeSwipe: NSObject, UIGestureRecognizerDelegate {
         let picture = Picture()
         if let image = pages.pictures.picture(of: tab, at: index) {
             picture.show(.image(image))
-        } else if tab.backForward.entries.indices.contains(index), tab.backForward.entries[index] == BackForwardList.blank {
-            return NewTabPageView()
+        } else if tab.backForward.entries.indices.contains(index) {
+            let url = tab.backForward.entries[index]
+            if url == BackForwardList.blank { return NewTabPageView() }
+            // Never drawn since the app was opened: what's known of it.
+            let host = InternalPage(url)?.title ?? Look.site(url.host())
+            picture.show(.site(icon: Favicons.shared.icon(for: url), title: History.shared.title(for: url) ?? host, host: host))
         }
         return picture
     }
@@ -123,10 +136,12 @@ final class EdgeSwipe: NSObject, UIGestureRecognizerDelegate {
         }
     }
 
-    private func end(speed: CGFloat) {
+    private func end(speed: CGFloat, cancelled: Bool = false) {
         let width = pages.view.bounds.width
-        let finishes = move.value + speed * 0.15 > width / 3
-        move.spring(to: finishes ? width : 0, velocity: speed.isFinite ? speed : 0) { [weak self] in self?.landed(finished: finishes) }
+        let finishes = !cancelled && move.value + speed * 0.15 > width / 3
+        finishing = finishes
+        if finishes { Haptic.tick.play() }
+        move.carry(to: finishes ? width : 0, velocity: speed) { [weak self] in self?.landed(finished: finishes) }
     }
 
     /// At rest: the tab goes where the swipe went, the picture staying up

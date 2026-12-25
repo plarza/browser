@@ -50,5 +50,5 @@ nonisolated public enum Site {
 
 nonisolated extension URL {
     /// An http or https address: a page on the web.
-    var isWeb: Bool { scheme == "https" || scheme == "http" }
+    public var isWeb: Bool { scheme == "https" || scheme == "http" }
 }

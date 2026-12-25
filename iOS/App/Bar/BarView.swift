@@ -1,3 +1,4 @@
+import AzaUI
 import BrowserKit
 import SwiftUI
 
@@ -17,7 +18,7 @@ struct BarView: View {
                     bar.isCollapsed = false
                 } label: {
                     Text(browser.selected?.site ?? Look.placeholder)
-                        .font(.footnote.weight(.semibold))
+                        .type(.label)
                         .lineLimit(1)
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .padding(.horizontal, 16)
@@ -44,7 +45,7 @@ struct BarView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .padding(.bottom, bar.isCollapsed ? 0 : 4)
-        .animation(Move.animation(), value: bar.isCollapsed)
+        .motion(.move, value: bar.isCollapsed)
     }
 }
 
@@ -57,7 +58,7 @@ struct GlassCircle: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.title3.weight(.medium))
+                .type(.heading)
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(.primary)
                 .frame(width: 50, height: 50)

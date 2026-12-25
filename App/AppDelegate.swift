@@ -4,21 +4,15 @@ import BrowserKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The one window and everything in it.
     private(set) var shell: BrowserWindowController?
-    private var appearance: Observer?
+    private var theme: ThemeSync?
     /// Links and files another app sent before the window was up.
     private var waiting: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Light, Dark, or macOS's own, which the app then follows as it changes.
-        appearance = Observer {
-            NSApp.appearance = switch Preferences.shared.settings.appearance {
-            case .system: nil
-            case .light: NSAppearance(named: .aqua)
-            case .dark: NSAppearance(named: .darkAqua)
-            }
-        }
+        theme = ThemeSync()
         #if DEBUG
         Tooling.prepare()
+        Film.prepare()
         #endif
         Blocker.shared.start()
         Userscripts.shared.start()
@@ -42,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // nor syncs with an account.
         if OutOfTheWay.enabled {
             OutOfTheWay.place(shell)
+            Film.run(shell)
             return
         }
         #endif
@@ -55,6 +50,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Back in front: an account that couldn't be reached is tried again.
     func applicationDidBecomeActive(_ notification: Notification) {
         AccountSync.shared.resume()
+    }
+
+    /// Left for another app: the page showing is kept as it looks.
+    func applicationDidResignActive(_ notification: Notification) {
+        guard let shell, let tab = shell.browser.selected else { return }
+        shell.swipes.pictures.keep(tab)
     }
 
     func applicationWillTerminate(_ notification: Notification) {

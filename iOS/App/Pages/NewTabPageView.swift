@@ -1,3 +1,4 @@
+import AzaUI
 import BrowserKit
 import SwiftUI
 import UIKit
@@ -31,42 +32,42 @@ final class NewTabPageView: UIView {
         show()
     }
 
-    /// The picture, decoded once and shared by every new tab page showing;
-    /// let go when none is, so it isn't held behind every page.
+    /// The picture as large as the screen, decoded once and shared by every new tab page: ready before the first asks.
     private static var decoded: (key: String, image: UIImage)?
+    private static var key: String? { Preferences.shared.newTabImageInUse.map { $0.path + String(Preferences.shared.newTabImageVersion) } }
+
+    /// At launch, once the first page is up, and whenever another picture is chosen.
+    static func prepare() {
+        guard Preferences.shared.settings.newTabPage == .image, let file = Preferences.shared.newTabImageInUse, let key, decoded?.key != key else { return }
+        Task.detached(priority: .utility) {
+            guard let image = UIImage(contentsOfFile: file.path), let ready = await image.byPreparingThumbnail(ofSize: image.size.fitting(2622)) else { return }
+            await MainActor.run {
+                decoded = (key, ready)
+                for page in shown.allObjects { page.show() }
+            }
+        }
+    }
 
     private func show() {
         let settings = Preferences.shared.settings
         // Read so a newly chosen picture under the same setting shows too.
-        let version = Preferences.shared.newTabImageVersion
+        _ = Preferences.shared.newTabImageVersion
         let showing = window != nil && !isHidden
         switch settings.newTabPage {
         case .image:
-            backgroundColor = .systemBackground
-            guard showing, let file = Preferences.shared.newTabImageInUse else { picture.image = nil; return }
-            let key = "\(file.path)#\(version)"
-            if let decoded = NewTabPageView.decoded, decoded.key == key {
-                picture.image = decoded.image
-            } else if let image = UIImage(contentsOfFile: file.path)?.preparingForDisplay() {
-                NewTabPageView.decoded = (key, image)
-                picture.image = image
-            }
+            backgroundColor = UIColor(Color.ground)
+            guard showing else { picture.image = nil; return }
+            picture.image = NewTabPageView.decoded?.image
+            NewTabPageView.prepare()
         case .color:
             picture.image = nil
-            backgroundColor = UIColor(Color(hex: settings.newTabColor))
+            backgroundColor = UIColor(Color(hex: settings.newTabColor)) // aza: the colour he chose
         case .blank:
             picture.image = nil
-            backgroundColor = .systemBackground
+            backgroundColor = UIColor(Color.ground)
         }
-        // Nothing shows it any more: the shared copy goes too.
         if !showing { picture.image = nil }
-        NewTabPageView.release()
     }
 
     private static var shown = NSHashTable<NewTabPageView>.weakObjects()
-
-    private static func release() {
-        guard let decoded else { return }
-        if !shown.allObjects.contains(where: { $0.picture.image === decoded.image }) { self.decoded = nil }
-    }
 }

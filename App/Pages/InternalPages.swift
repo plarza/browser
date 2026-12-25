@@ -8,7 +8,7 @@ enum InternalPages {
         switch page {
         case .history: AnyView(HistoryPage { url in browser.selected?.load(url) })
         case .downloads: AnyView(DownloadsPage())
-        case .settings: AnyView(NavigationStack { SettingsPage() }.azaAccount())
+        case .settings: AnyView(MacSettings(browser: browser).azaAccount())
         case .userscripts: AnyView(UserscriptsPage())
         case .help: AnyView(HelpPage())
         }
@@ -26,4 +26,11 @@ extension View {
             contentMargins(.horizontal, InternalPages.margin(geometry.size.width), for: .scrollContent)
         }
     }
+}
+
+/// Settings, in the tab at about://settings.
+private struct MacSettings: View {
+    let browser: Browser
+    @Bindable private var door = SettingsDoor.shared
+    var body: some View { BrowserSettings(path: $door.path, show: { browser.show($0) }) }
 }

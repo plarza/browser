@@ -14,6 +14,8 @@ public final class Browser {
     /// Addresses of the tabs closed this session, for Reopen Closed Tab.
     private var closed: [URL] = []
     @ObservationIgnored private var saver: Observer?
+    /// The tabs whose pictures are kept.
+    @ObservationIgnored private var pictured: Set<UUID> = []
 
     #if os(macOS)
     /// The Mac's window always has a tab, blank if need be, and a link's
@@ -65,7 +67,7 @@ public final class Browser {
     }
 
     private func sleepHidden() {
-        for tab in tabs where tab !== selected { tab.sleep(atOnce: true) }
+        for tab in tabs where tab !== selected { tab.sleep() }
         Browser.emptyProcessCache()
     }
 
@@ -87,7 +89,7 @@ public final class Browser {
             // Its own again, unless it's open already.
             let id = saved.id.flatMap { id in tabs.contains { $0.id == id } ? nil : id }
             let tab = Tab(browser: self, id: id ?? UUID())
-            tab.restore(saved.url, title: saved.title ?? History.shared.title(for: saved.url), kept: saved.jar)
+            tab.restore(saved.url, title: saved.title ?? History.shared.title(for: saved.url), place: saved.place ?? .zero, kept: saved.jar)
             tabs.append(tab)
             Extensions.shared.didOpen(tab)
         }
@@ -106,6 +108,11 @@ public final class Browser {
         saver = Observer { [weak self] in
             guard let self else { return }
             Session.save(tabs, selected: selected)
+            let open = Set(tabs.map(\.id))
+            if open != pictured {
+                pictured = open
+                PagePictureFiles.only(open)
+            }
         }
     }
 
@@ -214,6 +221,8 @@ public final class Browser {
         guard !tabs.isEmpty else { return }
         select(number == 9 ? tabs[tabs.count - 1] : tabs[min(max(number, 1), tabs.count) - 1])
     }
+
+    public func tab(_ id: UUID) -> Tab? { tabs.first { $0.id == id } }
 
     public func index(of tab: Tab?) -> Int? {
         tabs.firstIndex { $0 === tab }

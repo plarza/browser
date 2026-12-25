@@ -16,7 +16,7 @@ import Observation
 public final class History {
     public static let shared = History()
 
-    public struct Visit: Equatable, Sendable {
+    nonisolated public struct Visit: Equatable, Sendable {
         public var url: String
         public var title: String
         /// How many times it was visited.
@@ -112,7 +112,7 @@ public final class History {
     }
 
     /// The title History holds for this address, if it's in History.
-    func title(for url: URL) -> String? {
+    public func title(for url: URL) -> String? {
         core.title(url: url.absoluteString).flatMap { $0.isEmpty ? nil : $0 }
     }
 
@@ -120,7 +120,7 @@ public final class History {
     public func has(_ url: String) -> Bool { core.title(url: url) != nil }
 
     /// Whether History has been read since launch.
-    var isLoaded: Bool {
+    public var isLoaded: Bool {
         _ = version
         return core.historyIsLoaded()
     }
@@ -173,6 +173,31 @@ public final class History {
     /// Every word, across addresses and titles; most recent first.
     public func search(_ query: String, limit: Int = 512) -> [Visit] {
         core.search(query: query, limit: UInt32(limit)).map(Visit.init)
+    }
+
+    /// A page in a listing: its place, for asking what it says when it's about to be seen, and when it was last visited.
+    nonisolated public struct Entry: Equatable, Identifiable, Sendable {
+        public let id: UInt32
+        /// Another when the address or title at this place is another.
+        let stamp: UInt32
+        /// Seconds since 1970.
+        public let last: Double
+    }
+
+    /// Every page a search finds, however many, the latest first. A hundred thousand take some ten milliseconds.
+    public func listing(_ query: String) -> [Entry] {
+        let bytes = core.listing(query: query)
+        return bytes.withUnsafeBytes { all in
+            stride(from: 0, to: all.count, by: 16).map { at in
+                Entry(id: all.loadUnaligned(fromByteOffset: at, as: UInt32.self), stamp: all.loadUnaligned(fromByteOffset: at + 4, as: UInt32.self),
+                      last: all.loadUnaligned(fromByteOffset: at + 8, as: Double.self))
+            }
+        }
+    }
+
+    /// What the page at a place of a listing says. On any thread, so a list can lay out its rows off the main one.
+    nonisolated public static func page(_ place: UInt32) -> Visit? {
+        Records.sharedCore.pageAt(place: place).map(Visit.init)
     }
 
     /// The page goes, with what was typed to pick it, and its site's icon

@@ -505,6 +505,11 @@ fn speed() {
         let t = std::time::Instant::now();
         std::hint::black_box(i.search("article 77", 500));
         println!("{n} pages, history search: {:?}", t.elapsed());
+        for q in ["", "article 77"] {
+            let t = std::time::Instant::now();
+            let all = std::hint::black_box(i.listing(q)).len() / 16;
+            println!("{n} pages, all {all} of {q:?} listed: {:?}", t.elapsed());
+        }
     }
 }
 
@@ -519,4 +524,31 @@ async fn a_store_too_damaged_to_open_is_set_aside() {
     d.history.clear();
     d.history.erased().await.unwrap();
     assert!(!a.0.join("Records.damaged").exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_full_disk_refused_is_written_once_there_is_room() {
+    let (a, node) = (Folder::new(), node());
+    let d = Device::open(&a, &node, 1).await;
+    d.history.visited("https://before.example/", Kind::Link, today());
+    d.settled().await;
+    // SQLite's own limit stands in for the disk's.
+    let pages = |n: i64| d.records.account().store().write(move |tx| tx.query(&format!("PRAGMA max_page_count = {n}"), (), |r| r.get::<_, i64>(0)).map(drop));
+    pages(1).await.unwrap();
+    for n in 0..300 {
+        d.history.visited(&format!("https://full{n}.example/{}", "x".repeat(400)), Kind::Link, today());
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let kept = || async { d.records.account().store().read(|db| db.one("SELECT count(*) FROM pages", (), |r| r.get::<_, i64>(0))).await.unwrap().unwrap() };
+    assert_eq!(d.history.count(), 301);
+    assert!(kept().await < 301, "the disk was never full");
+    pages(1 << 30).await.unwrap();
+    for _ in 0..200 {
+        if kept().await == 301 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(kept().await, 301);
+    d.settled().await;
 }

@@ -1,3 +1,4 @@
+import AzaUI
 import BrowserKit
 import SwiftUI
 import UIKit
@@ -11,7 +12,6 @@ import UIKit
 /// sheet) it leaves the screen and its picture stands in for it.
 final class ScreenController: UIViewController, ScreenActions {
     let browser: Browser
-    let messages = Messages()
     private(set) lazy var alerts = Alerts(presenter: self)
     private let pictures = Pictures()
     private let bar = Bar()
@@ -66,12 +66,9 @@ final class ScreenController: UIViewController, ScreenActions {
         add(UIHostingController(rootView: BarView(browser: browser, bar: bar, pictures: pictures, screen: self)), to: barHolder)
         add(sheet, to: view)
 
-        let message = UIHostingController(rootView: MessageCapsule(messages: messages))
-        message.view.isUserInteractionEnabled = false
-        message.view.frame = view.bounds
-        message.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        add(message, to: view)
+        Passing.shared.above = Look.barHeight
 
+        pages.open = { [unowned self] in show($0) }
         opening = GridOpening(in: view, shrunk: shrunk, grid: grid.view, gridBar: grid.bar, bar: barHolder, frost: frost)
         // With no tab there is no page: the grid, empty.
         if browser.selected == nil {
@@ -81,6 +78,7 @@ final class ScreenController: UIViewController, ScreenActions {
         opening.move.set(browser.selected == nil ? 1 : 0)
         following = [
             Observer { [weak self] in self?.selectionChanged() },
+            Observer { if let problem = Records.shared.problem { Passing.say("Browser can’t save: \(problem)", stays: true) } },
             Observer { [weak self] in if let self { floor.isLow = bar.isCollapsed } },
         ]
     }
@@ -115,6 +113,12 @@ final class ScreenController: UIViewController, ScreenActions {
 
     /// The selected tab, or what it shows, changed.
     private func selectionChanged() {
+        // Settings isn't a page of a tab here: about://settings, and a tab of it from another version, open the sheet.
+        if let tab = browser.selected, tab.page == .settings {
+            showSettings()
+            if tab.canGoBack { tab.goBack() } else { browser.close(tab) }
+            return
+        }
         let closed = browser.selected == nil ? pages.lastPicture() : nil
         pages.update()
         frost.isWanted = browser.selected.map { $0.page == nil && !$0.isBlank } ?? false
@@ -129,7 +133,7 @@ final class ScreenController: UIViewController, ScreenActions {
             shrunk.standIn(with: closed)
             shrunk.place(opening.move.shown)
         }
-        opening.move.spring(to: 1) { [unowned self] in settled() }
+        opening.move.carry(to: 1) { [unowned self] in settled() }
     }
 
     /// The live page leaves the screen and its picture, exactly as the
@@ -178,16 +182,26 @@ final class ScreenController: UIViewController, ScreenActions {
     func openGrid() {
         leavePage()
         bar.isCollapsed = false
-        opening.move.spring(to: 1) { [unowned self] in settled() }
+        opening.move.carry(to: 1) { [unowned self] in settled() }
     }
 
     func show(_ tab: Tab) {
+        guard !isHome else {
+            browser.select(tab)
+            pages.update()
+            return
+        }
+        // On its way before anything is loaded or laid out for it: the
+        // spring runs by itself, and the finger is answered in this frame.
+        leaveCard(of: tab)
+        opening.move.carry(to: 0) { [unowned self] in settled() }
+        CATransaction.flush()
         browser.select(tab)
         pages.update()
-        guard !isHome else { return }
-        leaveCard(of: tab)
-        opening.move.spring(to: 0) { [unowned self] in settled() }
     }
+
+    /// The app is being left.
+    func keepPictures() { pictures.write() }
 
     func edit(_ target: AddressSheetTarget) {
         let tab = target == .current ? browser.selected : nil
@@ -209,10 +223,11 @@ final class ScreenController: UIViewController, ScreenActions {
     func go(_ address: String) { if let url = URL(string: address) { open(url) } }
 
     func showSettings() {
-        present(UIHostingController(rootView: SettingsSheet(screen: self)), animated: true)
+        grid.door.isOpen = true
     }
 
     func show(_ page: InternalPage) {
+        if page == .settings { return showSettings() }
         closeSettings()
         browser.show(page)
         showPage()
@@ -227,7 +242,7 @@ final class ScreenController: UIViewController, ScreenActions {
 
     /// Settings goes; a question waiting for its answer stays.
     private func closeSettings() {
-        if let presented = presentedViewController, !(presented is UIAlertController) { dismiss(animated: true) }
+        grid.door.isOpen = false
     }
 
     /// The selected tab's page, whatever was showing.
@@ -239,6 +254,10 @@ final class ScreenController: UIViewController, ScreenActions {
     /// What was typed or picked in the address sheet. True if it went
     /// somewhere, so the sheet can go.
     private func go(_ text: String, for target: AddressSheetTarget) -> Bool {
+        if let url = URL(string: text.trimmingCharacters(in: .whitespaces)), InternalPage(url) == .settings {
+            showSettings()
+            return true
+        }
         let showing = browser.selected
         switch browser.go(text, inNewTab: target == .newTab) {
         case .go:
@@ -256,7 +275,7 @@ final class ScreenController: UIViewController, ScreenActions {
             }
             return true
         case .needsSearchEngine:
-            messages.say("No search engine set. Add one in Settings.")
+            Passing.say("No search engine set", button: "Settings") { [weak self] in self?.showSettings() }
             return false
         case nil:
             return false

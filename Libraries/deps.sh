@@ -5,7 +5,7 @@ set -eu
 cd "$(dirname "$0")"
 repos=../..
 if [ "${1:-}" = latest ]; then
-  { for name in sync core; do echo "$name $(git -C $repos/$name rev-parse main)"; done; echo "ui $(git -C $repos/ui rev-parse rebuild)"; } > deps.lock
+  { for name in sync core; do echo "$name $(git -C $repos/$name rev-parse main)"; done; echo "ui $(git -C $repos/ui rev-parse rebuild)"; echo "list $(git -C $repos/list rev-parse HEAD)"; } > deps.lock
 fi
 unpack() { # repo, commit, folder
   [ "$(cat "$3/.rev" 2>/dev/null || true)" = "$2" ] && return
@@ -17,4 +17,5 @@ pin() { sed -n "s/^$1 //p" "$2"; }
 unpack sync "$(pin sync deps.lock)" .deps/sync
 unpack core "$(pin core deps.lock)" .deps/core
 unpack ui "$(pin ui deps.lock)" .deps/ui
+unpack list "$(pin list deps.lock)" .deps/list
 for name in store protocol; do unpack $name "$(pin $name .deps/sync/deps.lock)" .deps/sync/.deps/$name; done

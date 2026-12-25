@@ -33,5 +33,11 @@
 			<key>LSItemContentTypes</key><array><string>public.html</string><string>public.xhtml</string></array>
 		</dict>
 	</array>
+	<!-- Pages may load over HTTP, once he says so (Browser tries HTTPS first); the app's own requests may not. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+	</dict>
 </dict>
 </plist>

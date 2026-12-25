@@ -11,6 +11,8 @@ protocol ScreenActions: AnyObject {
     func edit(_ target: AddressSheetTarget)
     /// A page in a new tab.
     func go(_ address: String)
+    /// A link, in a new tab in front.
+    func open(_ url: URL)
     func showSettings()
     /// One of Browser's own pages, in a tab.
     func show(_ page: InternalPage)
