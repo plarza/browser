@@ -39,6 +39,6 @@ extension Records.Part {
 extension View {
     /// The aza account for whatever shows Settings: signing in is only ever from there.
     func azaAccount() -> some View {
-        azaUI(AccountSync.app, icon: "B", asksAtLaunch: false)
+        azaUI(AccountSync.app, accent: "0A84FF", icon: "B", asksAtLaunch: false)
     }
 }
