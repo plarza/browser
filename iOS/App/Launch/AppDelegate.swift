@@ -8,6 +8,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         // navigator.language, Accept-Language and Intl all say en-US.
         UserDefaults.standard.set(["en-US"], forKey: "AppleLanguages")
         UserDefaults.standard.set("en_US", forKey: "AppleLocale")
+        // The store opens while UIKit starts; the first screen needs what's in it.
+        Records.open()
         Blocker.shared.start()
         Userscripts.shared.start()
         return true
@@ -15,5 +17,6 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func applicationWillTerminate(_ application: UIApplication) {
         Userscripts.shared.flush()
+        Records.shared.flush()
     }
 }

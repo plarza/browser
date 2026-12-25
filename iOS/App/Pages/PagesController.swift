@@ -104,6 +104,9 @@ final class PagesController: UIViewController {
     func update() {
         let tab = browser.selected
         let arriving = tab !== shown
+        // Left before its picture was taken: now, or its card would be blank.
+        if arriving, isHome(), let shown, browser.index(of: shown) != nil, shown.page == nil, !shown.isBlank, pictures.picture(of: shown) == nil { takePicture(of: shown) }
+        pictures.only(Set(browser.tabs.map(\.id)))
         // The page going, exactly as it shows, before anything is swapped.
         let copy = arriving && isHome() && browser.index(of: shown) != nil ? page.snapshotView(afterScreenUpdates: false) : nil
         let from = shown
@@ -122,7 +125,7 @@ final class PagesController: UIViewController {
         }
         newTabPage.isHidden = !(tab?.isBlank ?? false)
         show(tab?.page, in: tab)
-        if let tab, isWeb {
+        if let tab, isWeb, tab.hasWebView {
             prepare(tab.webView)
             scrolling.watch(tab.webView)
         }
@@ -203,7 +206,7 @@ final class PagesController: UIViewController {
             then()
         }
         let ask = NSSelectorFromString("_doAfterNextPresentationUpdate:")
-        if tab.page == nil, !tab.isBlank, tab.webView.responds(to: ask) {
+        if tab.page == nil, tab.hasWebView, tab.webView.responds(to: ask) {
             let drawn: @convention(block) () -> Void = { MainActor.assumeIsolated(finish) }
             tab.webView.perform(ask, with: drawn)
         }
@@ -314,7 +317,12 @@ final class PagesController: UIViewController {
 
     /// The page as it shows now, kept for the grid, the stack and swipes.
     private func takePicture() {
-        guard let tab = shown, tab === browser.selected, tab.backForward.index >= 0, !page.bounds.isEmpty else { return }
+        guard let tab = shown, tab === browser.selected else { return }
+        takePicture(of: tab)
+    }
+
+    private func takePicture(of tab: Tab) {
+        guard tab.backForward.index >= 0, !page.bounds.isEmpty else { return }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2
         format.opaque = true

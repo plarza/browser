@@ -1,6 +1,7 @@
 import AppKit
 import BrowserKit
 import UniformTypeIdentifiers
+import WebKit
 
 /// What the menu bar's commands do. Every one is aimed here (see
 /// `Menus.aim`), so it works whatever has the keyboard.
@@ -8,6 +9,8 @@ final class Commands: NSObject, NSMenuItemValidation {
     weak var shell: BrowserWindowController?
     private var browser: Browser? { shell?.browser }
     private var tab: Tab? { browser?.selected }
+    /// The page it shows, if it has one.
+    private var page: WKWebView? { tab.flatMap { $0.hasWebView ? $0.webView : nil } }
 
     // MARK: Browser's own pages
 
@@ -41,14 +44,13 @@ final class Commands: NSObject, NSMenuItemValidation {
 
     /// ⇧⌘S: the page as a web archive, wherever you say.
     @objc func savePage(_ sender: Any?) {
-        guard let tab, let window = shell?.window, tab.url != nil else { return }
+        guard let tab, let webView = page, let window = shell?.window, tab.url != nil else { return }
         let panel = NSSavePanel()
         let name = (tab.title.isEmpty ? (tab.url?.host ?? "Page") : tab.title)
             .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         panel.nameFieldStringValue = name + ".webarchive"
         panel.allowedContentTypes = [.webArchive]
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-        let webView = tab.webView
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let url = panel.url else { return }
             webView.createWebArchiveData { result in
@@ -84,17 +86,17 @@ final class Commands: NSObject, NSMenuItemValidation {
 
     @objc func reload(_ sender: Any?) { tab?.reload() }
     @objc func stop(_ sender: Any?) { tab?.stop() }
-    @objc func actualSize(_ sender: Any?) { tab?.webView.pageZoom = 1 }
-    @objc func zoomIn(_ sender: Any?) { tab.map { $0.webView.pageZoom = min(3, $0.webView.pageZoom + 0.1) } }
-    @objc func zoomOut(_ sender: Any?) { tab.map { $0.webView.pageZoom = max(0.3, $0.webView.pageZoom - 0.1) } }
+    @objc func actualSize(_ sender: Any?) { page?.pageZoom = 1 }
+    @objc func zoomIn(_ sender: Any?) { page.map { $0.pageZoom = min(3, $0.pageZoom + 0.1) } }
+    @objc func zoomOut(_ sender: Any?) { page.map { $0.pageZoom = max(0.3, $0.pageZoom - 0.1) } }
 
     /// ⌘S. Not `toggleSidebar:`, which is NSWindow's own.
     @objc func toggleBrowserSidebar(_ sender: Any?) { shell?.sidebar.toggle() }
 
     /// ⇧⌘I: Web Inspector for this tab's page, open or closed.
     @objc func toggleInspector(_ sender: Any?) {
-        guard let tab, tab.page == nil, let inspector = tab.webView.value(forKey: "_inspector") as? NSObject else { return }
-        tab.webView.isInspectable = true
+        guard tab?.page == nil, let page, let inspector = page.value(forKey: "_inspector") as? NSObject else { return }
+        page.isInspectable = true
         let shown = inspector.value(forKey: "isVisible") as? Bool == true
         inspector.perform(NSSelectorFromString(shown ? "close" : "show"))
     }

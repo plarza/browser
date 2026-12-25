@@ -14,7 +14,8 @@ final class GridController: UIViewController, UICollectionViewDelegate {
     private lazy var collection = UICollectionView(frame: .zero, collectionViewLayout: layout())
     private var cards: UICollectionViewDiffableDataSource<Int, UUID>!
     private let fade = BackdropFade()
-    private let empty = UILabel()
+    /// With no tabs: where he usually goes at this hour, one tap each.
+    private lazy var empty = UIHostingController(rootView: StartPage(browser: browser) { [unowned self] in screen.go($0) })
     /// The grid's own bar, which rises as the grid comes.
     let bar = UIView()
     private var following: Observer?
@@ -48,13 +49,12 @@ final class GridController: UIViewController, UICollectionViewDelegate {
         view.addSubview(collection)
         view.addSubview(fade)
 
-        empty.text = "No Tabs"
-        empty.font = .preferredFont(forTextStyle: .title3).withWeight(.medium)
-        empty.textColor = .secondaryLabel
-        empty.textAlignment = .center
-        view.addSubview(empty)
+        addChild(empty)
+        empty.view.backgroundColor = .clear
+        view.addSubview(empty.view)
+        empty.didMove(toParent: self)
 
-        let content = UIHostingController(rootView: GridBar(screen: screen))
+        let content = UIHostingController(rootView: GridBar(browser: browser, screen: screen))
         addChild(content)
         content.view.backgroundColor = .clear
         content.view.frame = bar.bounds
@@ -65,7 +65,7 @@ final class GridController: UIViewController, UICollectionViewDelegate {
 
         let registration = UICollectionView.CellRegistration<Card, UUID> { [weak self] card, _, id in
             guard let self, let tab = browser.tabs.first(where: { $0.id == id }) else { return }
-            card.show(tab, pictures: pictures) { [weak self] in await self?.browser.closeAsking(tab) ?? false }
+            card.show(tab, in: browser, pictures: pictures) { [weak self] in await self?.browser.closeAsking(tab) ?? false }
             card.isAway = id == away
         }
         cards = UICollectionViewDiffableDataSource(collectionView: collection) { collection, index, id in
@@ -77,7 +77,7 @@ final class GridController: UIViewController, UICollectionViewDelegate {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         fade.layout(in: view.bounds, top: view.safeAreaInsets.top)
-        empty.frame = view.bounds
+        empty.view.frame = view.bounds
         let height = Look.barHeight + view.safeAreaInsets.bottom
         bar.bounds = CGRect(x: 0, y: 0, width: view.bounds.width, height: height)
         bar.center = CGPoint(x: view.bounds.midX, y: view.bounds.maxY - height / 2)
@@ -101,7 +101,7 @@ final class GridController: UIViewController, UICollectionViewDelegate {
     /// the rest close up, on the spring.
     private func update() {
         let ids = browser.tabs.map(\.id)
-        empty.isHidden = !ids.isEmpty
+        empty.view.isHidden = !ids.isEmpty
         var snapshot = NSDiffableDataSourceSnapshot<Int, UUID>()
         snapshot.appendSections([0])
         snapshot.appendItems(ids)
@@ -165,15 +165,10 @@ final class GridController: UIViewController, UICollectionViewDelegate {
     }
 }
 
-private extension UIFont {
-    func withWeight(_ weight: UIFont.Weight) -> UIFont {
-        UIFont(descriptor: fontDescriptor.addingAttributes([.traits: [UIFontDescriptor.TraitKey.weight: weight]]), size: 0)
-    }
-}
-
 /// Along the bottom of the grid: Settings and an address bar that opens a
 /// new tab.
 private struct GridBar: View {
+    let browser: Browser
     unowned let screen: ScreenActions
 
     var body: some View {
@@ -184,17 +179,24 @@ private struct GridBar: View {
                     screen.edit(.newTab)
                 } label: {
                     Text(Look.placeholder)
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .padding(.horizontal, 18)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(.primary.opacity(0.7))
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        .lineLimit(1).minimumScaleFactor(0.875)
+                        .padding(.horizontal, 14)
                         .frame(maxWidth: .infinity)
                         .frame(height: 50)
                         .contentShape(.capsule)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .barGlass(.capsule)
+                // Closed the wrong one: it comes back.
+                if browser.canReopenClosedTab {
+                    GlassCircle(symbol: "arrow.uturn.backward", label: "Reopen Closed Tab") { withAnimation(Move.animation()) { browser.reopenClosedTab() } }
+                        .transition(.scale.combined(with: .opacity))
+                }
             }
+            .animation(Move.animation(), value: browser.canReopenClosedTab)
             .padding(.horizontal, 16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

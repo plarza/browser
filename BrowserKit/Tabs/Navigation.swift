@@ -24,6 +24,8 @@ extension Tab {
         var httpAllowed: URL?
         /// A carried page's storage, waiting to be written into the kept jar.
         var carrying: WKUserScript?
+        /// Where a page waking up was scrolled to.
+        var place: CGPoint?
         var lastCrash: Date?
     }
 
@@ -70,7 +72,7 @@ extension Tab {
         if target !== identity, target.keptID != nil, identity.kind == .fresh {
             // Persist was just turned on: the tab's cookies and the page's
             // storage go into its kept jar before the load.
-            let from = identity.store, page = webView
+            let from = identity.store, page = webView // Never the shared one: a tab with no page yet has nothing to carry.
             Task {
                 let restore = await Tab.carry(from: from, page: page, to: target.store)
                 guard own === target, !isClosed else { return }
@@ -331,7 +333,9 @@ extension Tab: WKNavigationDelegate {
     /// call, the moment it stops showing the last page itself.
     @objc(_webView:renderingProgressDidChange:)
     func webView(_ webView: WKWebView, renderingProgressDidChange events: UInt) {
-        if webView === self.webView, events & Tab.firstVisuallyNonEmptyLayout != 0 { view.drew() }
+        guard webView === self.webView, events & Tab.firstVisuallyNonEmptyLayout != 0 else { return }
+        returnToPlace()
+        view.drew()
     }
 
     public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -348,6 +352,7 @@ extension Tab: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        returnToPlace()
         view.drew()
         Favicons.shared.load(for: self)
         if let restore = loading.carrying {

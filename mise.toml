@@ -11,6 +11,18 @@ xcodegen = "2.49.0"
 # build side by side.
 jobs = 4
 
+[tasks.libraries]
+description = "Browser's Rust core and the aza libraries, as the Swift package Libraries/Apple/protocol"
+dir = "Libraries"
+sources = ["core/**/*", "xtask/**/*", "deps.lock", "Cargo.lock"]
+outputs = ["Apple/protocol/Package.swift"]
+run = "./deps.sh && cargo xtask apple"
+
+[tasks."test:core"]
+description = "The core's tests: history, sync between two devices, and bringing over what an older version left"
+dir = "Libraries"
+run = "./deps.sh && cargo test -p browser-core --no-default-features"
+
 [tasks.project]
 description = "Browser.xcodeproj from project.yml"
 # --use-cache skips it when neither the spec nor the files it lists changed.

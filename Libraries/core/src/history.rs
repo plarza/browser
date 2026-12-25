@@ -98,6 +98,12 @@ impl History {
     /// Reads everything into memory and follows it from there. Also after its part was turned on
     /// or off. `last_synced` as for [`Records::start`].
     pub async fn load(self: &Arc<Self>, last_synced: i64) -> Result<()> {
+        // Stopped first: cut short in the middle of reading, it would leave everything waiting.
+        let old = locked(&self.follower).take();
+        if let Some(old) = old {
+            old.abort();
+            let _ = old.await;
+        }
         let round = {
             let mut s = locked(&self.state);
             s.loaded = false;
@@ -112,18 +118,22 @@ impl History {
         self.forget_faded(&sync);
         let me = Arc::downgrade(self);
         let next = tokio::spawn(async move { follow(me, sync, round).await });
-        if let Some(old) = locked(&self.follower).replace(next) {
-            old.abort();
-        }
+        *locked(&self.follower) = Some(next);
         Ok(())
     }
 
     /// Reads it all and puts it in place, with what happened meanwhile on top.
     async fn read(&self, sync: &Sync, round: u64) -> Result<()> {
         // What happens from here on waits, so that it's in the store after this has read it.
-        locked(&self.state).loaded = false;
+        {
+            let mut s = locked(&self.state);
+            if s.round != round {
+                return Ok(());
+            }
+            s.loaded = false;
+        }
         // A write that went before has to be in the file first: reads don't wait for writes.
-        sync.store().write(|_| Ok(())).await?;
+        let _ = sync.store().write(|_| Ok(())).await;
         let index = sync
             .store()
             .read(|db| {
@@ -181,7 +191,7 @@ impl History {
     }
 
     pub fn title(&self, url: &str) -> Option<String> {
-        locked(&self.state).index.title(url).map(str::to_owned)
+        locked(&self.state).index.get(url).map(|r| r.title)
     }
 
     pub fn knows(&self, host: &str) -> bool {
@@ -444,12 +454,11 @@ async fn follow(history: std::sync::Weak<History>, sync: Sync, round: u64) {
                     news |= match c.view {
                         0 => {
                             let new = Row { url: r.text(n, 2).into(), title: r.text(n, 3).into(), visits: r.int(n, 4), last: r.real(n, 1), frecency: r.real(n, 5) };
-                            // This device's own changes come back here, some already out of date.
+                            // This device's own changes come back here, some already out of date: those have an
+                            // earlier visit, or are put right by the next that comes back.
                             let gone = new.last <= s.cleared || s.gone.get(&new.url).is_some_and(|at| new.last <= *at);
                             let news = !gone
-                                && i.get(&new.url).is_none_or(|old| {
-                                    new.last > old.last || new.last == old.last && old.title.is_empty() && !new.title.is_empty()
-                                });
+                                && i.get(&new.url).is_none_or(|old| new.last >= old.last && new != old);
                             if news {
                                 i.put(new);
                             }

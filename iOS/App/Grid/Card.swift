@@ -7,7 +7,8 @@ final class Card: UICollectionViewCell, UIGestureRecognizerDelegate {
     static let spacing: CGFloat = 14
     /// The picture's shape: a little taller than wide.
     private static let aspect: CGFloat = 0.78
-    private static let caption: CGFloat = 27
+    /// Room for the title, which grows with the text.
+    private static var caption: CGFloat { UIFontMetrics(forTextStyle: .footnote).scaledValue(for: 18) + 9 }
 
     static func pictureHeight(forWidth width: CGFloat) -> CGFloat { (width / aspect).rounded() }
     static func height(forWidth width: CGFloat) -> CGFloat { pictureHeight(forWidth: width) + caption }
@@ -20,7 +21,9 @@ final class Card: UICollectionViewCell, UIGestureRecognizerDelegate {
     private let shadow = UIView()
     private let picture = Picture()
     private let ring = UIView()
-    private let closeButton = UIButton(configuration: .glass())
+    /// Round the tab you came from, clear of its picture.
+    private let here = UIView()
+    private let closeButton = Reachable(configuration: .glass())
     private let icon = UIImageView()
     private let title = UILabel()
 
@@ -50,6 +53,10 @@ final class Card: UICollectionViewCell, UIGestureRecognizerDelegate {
         ring.layer.cornerCurve = .continuous
         ring.layer.borderColor = Look.persist.cgColor
         ring.layer.borderWidth = 3
+        here.isUserInteractionEnabled = false
+        here.layer.cornerRadius = Look.cardRadius + 5
+        here.layer.cornerCurve = .continuous
+        here.layer.borderWidth = 2.5
 
         closeButton.configuration?.image = UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 10, weight: .bold))
         closeButton.configuration?.contentInsets = .zero
@@ -63,10 +70,11 @@ final class Card: UICollectionViewCell, UIGestureRecognizerDelegate {
         icon.layer.cornerRadius = 3.5
         icon.layer.cornerCurve = .continuous
         icon.clipsToBounds = true
-        title.font = .systemFont(ofSize: 13, weight: .semibold)
+        title.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: 13, weight: .semibold))
+        title.adjustsFontForContentSizeCategory = true
 
         shadow.addSubview(picture)
-        for view in [shadow, ring, closeButton, icon, title] { contentView.addSubview(view) }
+        for view in [here, shadow, ring, closeButton, icon, title] { contentView.addSubview(view) }
 
         let aside = UIPanGestureRecognizer(target: self, action: #selector(swiped))
         aside.delegate = self
@@ -84,9 +92,10 @@ final class Card: UICollectionViewCell, UIGestureRecognizerDelegate {
         shadow.layer.shadowPath = UIBezierPath(roundedRect: shape, cornerRadius: Look.cardRadius).cgPath
         picture.frame = shape
         ring.frame = shape
+        here.frame = shape.insetBy(dx: -5, dy: -5)
         closeButton.frame = CGRect(x: width - 33, y: 7, width: 26, height: 26)
-        icon.frame = CGRect(x: 4, y: shape.maxY + 8, width: 16, height: 16)
-        title.frame = CGRect(x: 26, y: shape.maxY + 7, width: width - 30, height: 18)
+        icon.frame = CGRect(x: 4, y: shape.maxY + 7 + (Card.caption - 9 - 16) / 2, width: 16, height: 16)
+        title.frame = CGRect(x: 26, y: shape.maxY + 7, width: width - 30, height: Card.caption - 9)
     }
 
     override func prepareForReuse() {
@@ -98,15 +107,19 @@ final class Card: UICollectionViewCell, UIGestureRecognizerDelegate {
     }
 
     /// Shows `tab`, and keeps showing it as it changes.
-    func show(_ tab: Tab, pictures: Pictures, close: @escaping () async -> Bool) {
+    func show(_ tab: Tab, in browser: Browser, pictures: Pictures, close: @escaping () async -> Bool) {
         self.tab = tab
         closeTab = close
         following?.cancel()
-        following = Observer { [weak self, weak tab] in
+        following = Observer { [weak self, weak tab, unowned browser] in
             guard let self, let tab else { return }
             picture.show(.of(tab, in: pictures))
             ring.isHidden = !tab.persist
             title.text = tab.cardTitle
+            let current = browser.selected === tab
+            here.isHidden = !current
+            here.layer.borderColor = UIColor.label.resolvedColor(with: traitCollection).cgColor
+            accessibilityTraits = current ? [.button, .selected] : .button
             icon.image = tab.icon ?? UIImage(systemName: "globe")
             accessibilityLabel = tab.cardTitle
         }
@@ -156,5 +169,12 @@ final class Card: UICollectionViewCell, UIGestureRecognizerDelegate {
         default:
             break
         }
+    }
+}
+
+/// A small button that answers across 44 points.
+private final class Reachable: UIButton {
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        bounds.insetBy(dx: min(0, (bounds.width - 44) / 2), dy: min(0, (bounds.height - 44) / 2)).contains(point)
     }
 }

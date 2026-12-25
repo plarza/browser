@@ -79,7 +79,7 @@ final class NewTabPage: NSView {
         frost.isHidden = settings.newTabPage != .blank
         picture.isHidden = settings.newTabPage != .image
         layer?.backgroundColor = settings.newTabPage == .color ? NSColor(hex: settings.newTabColor).cgColor : NSColor.clear.cgColor
-        let source = Settings.newTabImageInUse.map { Source(image: $0, version: imageVersion) }
+        let source = Preferences.shared.newTabImageInUse.map { Source(image: $0, version: imageVersion) }
         // Decoded only while it shows, at the screen's size: a 4K picture
         // held decoded behind every page was 32 MB for nothing.
         if settings.newTabPage == .image, !isHidden, source != shown {

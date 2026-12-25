@@ -13,7 +13,7 @@ struct HistoryScreen: View {
         List {
             // Another device's open tabs, while nothing is searched for.
             if query.isEmpty {
-                ForEach(Sync.shared.devices) { device in
+                ForEach(Records.shared.devices) { device in
                     Section(device.name) {
                         ForEach(Array(device.tabs.enumerated()), id: \.offset) { _, tab in
                             Button { open(tab.url) } label: {
@@ -24,23 +24,26 @@ struct HistoryScreen: View {
                     }
                 }
             }
-            Section {
-                ForEach(visits, id: \.url) { visit in
-                    Button {
-                        if let url = URL(string: visit.url) { open(url) }
-                    } label: {
-                        Row(title: visit.title.isEmpty ? Look.address(visit.url) : visit.title, url: visit.url)
+            ForEach(HistoryDay.days(of: visits)) { day in
+                Section(day.name) {
+                    ForEach(day.visits, id: \.url) { visit in
+                        Button {
+                            if let url = URL(string: visit.url) { open(url) }
+                        } label: {
+                            Row(title: visit.title.isEmpty ? Look.address(visit.url) : visit.title, url: visit.url, at: visit.last)
+                        }
+                        .tint(.primary)
                     }
-                    .tint(.primary)
-                }
-                .onDelete { rows in
-                    for row in rows { History.shared.remove(visits[row].url) }
-                    visits.remove(atOffsets: rows)
+                    .onDelete { rows in
+                        let gone = Set(rows.map { day.visits[$0].url })
+                        for url in gone { History.shared.remove(url) }
+                        visits.removeAll { gone.contains($0.url) }
+                    }
                 }
             }
         }
         .overlay {
-            if visits.isEmpty, query.isEmpty ? Sync.shared.devices.isEmpty : true {
+            if visits.isEmpty, query.isEmpty ? Records.shared.devices.isEmpty : true {
                 if query.isEmpty {
                     ContentUnavailableView("No History", systemImage: "clock")
                 } else {
@@ -60,8 +63,7 @@ struct HistoryScreen: View {
             Button("Cancel", role: .cancel) {}
         }
         .task(id: Search(query: query, version: History.shared.version)) {
-            let found = await History.shared.search(query)
-            if !Task.isCancelled { visits = found }
+            visits = History.shared.search(query)
         }
     }
 
@@ -69,14 +71,17 @@ struct HistoryScreen: View {
     private struct Row: View {
         let title: String
         let url: String
+        var at: Date?
 
         var body: some View {
             HStack(spacing: 12) {
                 SiteIcon(url: URL(string: url)).frame(width: 20, height: 20)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).lineLimit(1)
-                    Text(Look.address(url)).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    Text(Look.address(url)).font(.footnote).foregroundStyle(.primary.opacity(0.65)).lineLimit(1)
                 }
+                Spacer(minLength: 8)
+                if let at { Text(at, format: .dateTime.hour().minute()).font(.footnote).monospacedDigit().foregroundStyle(.primary.opacity(0.55)) }
             }
         }
     }

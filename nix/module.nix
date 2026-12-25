@@ -1,4 +1,4 @@
-# Browser's server as a systemd unit: a Mac's aza sign-in, kept in memory.
+# Browser's server as a systemd unit: a Mac's sign-in with aza, kept in memory.
 {
   config,
   lib,
@@ -27,8 +27,11 @@ in
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
       wantedBy = [ "multi-user.target" ];
-      environment.BROWSER_PORT = toString cfg.port;
+      environment.BROWSER_LISTEN = "127.0.0.1:${toString cfg.port}";
       serviceConfig = {
+        # Told once the port is open; requests under way get 8 s at the end.
+        Type = "notify";
+        TimeoutStopSec = "12s";
         ExecStart = lib.getExe cfg.package;
         DynamicUser = true;
         ProtectSystem = "strict";

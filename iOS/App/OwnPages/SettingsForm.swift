@@ -138,11 +138,8 @@ private struct NewTabPageSettings: View {
                 PhotosPicker(selection: $picked, matching: .images) {
                     LabeledContent("Choose Image…") { NewTabPageThumbnail() }
                 }
-                if FileManager.default.fileExists(atPath: Settings.newTabImage.path) {
-                    Button("Use Default") {
-                        try? FileManager.default.removeItem(at: Settings.newTabImage)
-                        preferences.newTabImageChanged()
-                    }
+                if preferences.newTabImage != nil {
+                    Button("Use Default") { preferences.setNewTabImage(nil) }
                 }
             case .color:
                 ColorPicker("Color", selection: Binding { Color(hex: preferences.settings.newTabColor) } set: { preferences.settings.newTabColor = $0.hex }, supportsOpacity: false)
@@ -156,8 +153,7 @@ private struct NewTabPageSettings: View {
                 // Kept at most as large as a screen needs, beside the settings.
                 if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
                    let fitted = image.preparingThumbnail(of: image.size.fitting(2600)), let jpeg = fitted.jpegData(compressionQuality: 0.9) {
-                    try? jpeg.write(to: Settings.newTabImage, options: [.atomic, .completeFileProtection])
-                    preferences.newTabImageChanged()
+                    preferences.setNewTabImage(jpeg)
                 }
                 picked = nil
             }
@@ -170,7 +166,7 @@ private struct NewTabPageSettings: View {
 private struct NewTabPageThumbnail: View {
     var body: some View {
         let _ = Preferences.shared.newTabImageVersion
-        if let image = Settings.newTabImageInUse.flatMap({ UIImage(contentsOfFile: $0.path) }) {
+        if let image = Preferences.shared.newTabImageInUse.flatMap({ UIImage(contentsOfFile: $0.path) }) {
             Image(uiImage: image).resizable().scaledToFill()
                 .frame(width: 44, height: 30)
                 .clipShape(.rect(cornerRadius: 6, style: .continuous))
@@ -178,9 +174,9 @@ private struct NewTabPageThumbnail: View {
     }
 }
 
-private extension CGSize {
+extension CGSize {
     /// The same shape, its longer side at most `longest`.
-    func fitting(_ longest: CGFloat) -> CGSize {
+    nonisolated func fitting(_ longest: CGFloat) -> CGSize {
         let scale = min(1, longest / max(width, height, 1))
         return CGSize(width: width * scale, height: height * scale)
     }

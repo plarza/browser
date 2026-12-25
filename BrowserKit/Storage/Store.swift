@@ -1,7 +1,7 @@
 import Foundation
 
-/// Where Browser keeps the little it keeps: one folder of small JSON files,
-/// with history.db, the compiled rules and the icons beside them.
+/// Browser's folder. `Records` is most of it; beside it are the compiled
+/// rules, the icons, and small JSON files about those and the extensions.
 nonisolated public enum Store {
     public static let directory: URL = {
         #if DEBUG
@@ -29,13 +29,6 @@ nonisolated public enum Store {
     public static func url(_ name: String) -> URL {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory.appending(path: name)
-    }
-
-    /// False only when the file is there and can't be read, as a protected
-    /// file can't while the device is locked.
-    static func isReadable(_ name: String) -> Bool {
-        let file = url(name)
-        return !FileManager.default.fileExists(atPath: file.path) || (try? Data(contentsOf: file)) != nil
     }
 
     static func read<Value: Decodable>(_ type: Value.Type = Value.self, _ name: String) -> Value? {

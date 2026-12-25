@@ -18,7 +18,7 @@ extension Tab {
 
     /// The next (or previous) match; the answer arrives in `found`.
     public func find(_ text: String, backwards: Bool = false) {
-        guard !text.isEmpty else {
+        guard hasWebView, !text.isEmpty else {
             hideFind()
             found = Found(matches: 0)
             return
@@ -35,8 +35,8 @@ extension Tab {
 
     public func hideFind() {
         typealias Hide = @convention(c) (AnyObject, Selector) -> Void
-        if let (hide, name) = webView.privateMethod("_hideFindUI", as: Hide.self) { hide(webView, name) }
-        found = nil
+        if hasWebView, found != nil, let (hide, name) = webView.privateMethod("_hideFindUI", as: Hide.self) { hide(webView, name) }
+        if found != nil { found = nil }
     }
 }
 

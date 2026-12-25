@@ -5,6 +5,9 @@ import BrowserKit
 UserDefaults.standard.set(["en-US"], forKey: "AppleLanguages")
 UserDefaults.standard.set("en_US", forKey: "AppleLocale")
 
+// The store opens while AppKit starts; the window needs what's in it first.
+Records.open()
+
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate

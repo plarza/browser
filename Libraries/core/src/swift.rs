@@ -184,6 +184,7 @@ impl BrowserRecords {
         self.history.search(&query, limit as usize)
     }
 
+    /// Empty if the page has none; nothing if it isn't in History.
     pub fn title(&self, url: String) -> Option<String> {
         self.history.title(&url)
     }

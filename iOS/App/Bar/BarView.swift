@@ -19,13 +19,15 @@ struct BarView: View {
                     Text(browser.selected?.site ?? Look.placeholder)
                         .font(.footnote.weight(.semibold))
                         .lineLimit(1)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .padding(.horizontal, 16)
                         .frame(height: 30)
                         .overlay { PersistRing(tab: browser.selected, width: 2) }
-                        .contentShape(.capsule)
+                        // The name is all that shows; a finger gets 44 points.
+                        .padding(.vertical, 7).contentShape(.rect).padding(.vertical, -7)
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .barGlass(.capsule)
                 .glassEffectID("address", in: glass)
                 .padding(.horizontal, 60)
             } else {
@@ -55,13 +57,14 @@ struct GlassCircle: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 20, weight: .medium))
+                .font(.title3.weight(.medium))
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(.primary)
                 .frame(width: 50, height: 50)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
+        .barGlass(.circle)
         .accessibilityLabel(label)
     }
 }

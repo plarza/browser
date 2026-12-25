@@ -49,7 +49,10 @@ public final class Blocker {
             if let scriptlets { Scriptlets.shared.rules = scriptlets }
             refresh(force: scriptlets == nil || Store.read(Int.self, "filters-format.json") != Blocker.format)
             while true {
-                try? await Task.sleep(for: .seconds(60 * 60))
+                // Until the next day's fetch is due; an hour at most, since
+                // the Mac's clock runs on while it sleeps and this doesn't.
+                let due = (lastFetched ?? .now).addingTimeInterval(24 * 60 * 60).timeIntervalSinceNow
+                try? await Task.sleep(for: .seconds(min(max(due, 60), 60 * 60)), tolerance: .seconds(10 * 60))
                 refresh(force: false)
             }
         }
@@ -60,8 +63,12 @@ public final class Blocker {
         guard !isRefreshing, force || Date().timeIntervalSince(lastFetched ?? .distantPast) > 24 * 60 * 60 else { return }
         isRefreshing = true
         let urls = Blocker.filterLists
-        Task {
-            await update(from: urls)
+        // A day's update is half a minute of a core nobody waits for: on
+        // the slow, cool cores, behind everything else. The first lists,
+        // and ones someone asked for, are waited for.
+        let priority: TaskPriority = force || ruleCount == 0 ? .userInitiated : .background
+        Task(priority: priority) {
+            await update(from: urls, priority: priority)
             isRefreshing = false
             // Edited while this was under way: what was just compiled isn't
             // the lists Settings has now.
@@ -83,13 +90,13 @@ public final class Blocker {
         Preferences.shared.settings.filterLists.compactMap(URL.init(string:))
     }
 
-    private func update(from urls: [URL]) async {
+    private func update(from urls: [URL], priority: TaskPriority) async {
         let fetched = await FilterList.fetch(urls)
         guard !fetched.isEmpty else { trouble = "Couldn't fetch any filter list."; return }
         // The same lists as last time, compiled by this Browser: nothing to
         // compile. Most days most lists haven't changed, and compiling them
         // all is half a minute of a whole core.
-        let source = await Task.detached { Blocker.fingerprint(fetched) }.value
+        let source = await Task.detached(priority: priority) { Blocker.fingerprint(fetched) }.value
         if source == Store.read(String.self, "filters-source.json"), Store.read(Int.self, "filters-format.json") == Blocker.format,
            fetched.count == urls.count {
             let now = Date()
@@ -100,7 +107,7 @@ public final class Blocker {
         }
         do {
             // Off the main actor: several hundred thousand lines.
-            let compiled = try await Task.detached { try FilterCompiler.compile(fetched) }.value
+            let compiled = try await Task.detached(priority: priority) { try FilterCompiler.compile(fetched) }.value
             try await lists.replaceFilters(with: compiled.lists)
             Scriptlets.shared.rules = compiled.scriptlets
             await Task.detached { Store.write(compiled.scriptlets, "scriptlets.json") }.value

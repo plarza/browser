@@ -104,12 +104,11 @@ struct SettingsPage: View {
             HStack(spacing: 12) {
                 NewTabThumbnail(version: preferences.newTabImageVersion)
                 Button("Choose Image…", action: chooseImage).buttonBorderShape(.capsule)
-                if FileManager.default.fileExists(atPath: Settings.newTabImage.path) {
+                if preferences.newTabImage != nil {
                     Button("Use Default") {
                         Task {
                             guard await Dialogs.ask("Use the default image?", yes: "Use Default") else { return }
-                            try? FileManager.default.removeItem(at: Settings.newTabImage)
-                            preferences.newTabImageChanged()
+                            preferences.setNewTabImage(nil)
                         }
                     }
                     .buttonBorderShape(.capsule)
@@ -132,16 +131,14 @@ struct SettingsPage: View {
         }
     }
 
-    /// A picture from Finder, copied beside the settings.
+    /// A picture from Finder, kept with the settings.
     private func chooseImage() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         panel.directoryURL = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first
-        guard panel.runModal() == .OK, let picked = panel.url else { return }
-        try? FileManager.default.removeItem(at: Settings.newTabImage)
-        try? FileManager.default.copyItem(at: picked, to: Settings.newTabImage)
+        guard panel.runModal() == .OK, let picture = panel.url.flatMap({ try? Data(contentsOf: $0) }) else { return }
         preferences.settings.newTabPage = .image
-        preferences.newTabImageChanged()
+        preferences.setNewTabImage(picture)
     }
 }
 

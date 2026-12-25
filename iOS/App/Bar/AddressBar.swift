@@ -26,7 +26,7 @@ struct AddressBar: View {
             screen.edit(.current)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .barGlass(.capsule)
         .gesture(AddressBarPan { screen.addressBarPanned($0) })
         .accessibilityLabel("Address")
     }
@@ -36,8 +36,9 @@ struct AddressBar: View {
     private var name: some View {
         let tab = bar.named ?? browser.selected
         return Text(tab?.site ?? Look.placeholder)
-            .font(.system(size: 16, weight: .medium))
-            .foregroundStyle(tab?.site == nil ? .secondary : .primary)
+            .font(.callout.weight(.medium))
+            .foregroundStyle(.primary.opacity(tab?.site == nil ? 0.7 : 1))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .lineLimit(1)
             .id(tab?.id)
             .transition(.blurReplace)

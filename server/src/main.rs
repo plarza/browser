@@ -1,83 +1,65 @@
-//! Browser's server, at browser.aza.network: only what a Mac needs to sign in with aza. Browser's
-//! sync data goes to the person's aza node, encrypted; nothing of it comes here.
-mod signin;
+//! Browser's server, at browser.aza.network: only what a Mac needs to sign in with aza, whose
+//! phone does the approving. What Browser syncs goes to the person's own aza node, encrypted;
+//! nothing of it comes here, so there is nothing to sign in to and nothing kept on a disk.
+//!
+//! `BROWSER_LISTEN` (127.0.0.1:8080), `BROWSER_METRICS` (off).
 
-use std::sync::Arc;
+use std::process::ExitCode;
 
-use axum::Json;
-use axum::Router;
-use axum::body::Bytes;
-use axum::extract::{Path, State};
-use axum::http::{StatusCode, header};
-use axum::response::{Html, IntoResponse, Response};
-use axum::routing::{get, post};
-use serde::Deserialize;
-use serde_json::json;
+use aza_server::{App, Relay, Routes, Service, Up};
 
-use signin::{Refused, SignIns};
+async fn open(up: Up) -> aza_server::Result<Routes> {
+    let app = App::new("browser.aza.network", "Browser").apple(&["H5A6B4L9W8.network.aza.browser"]);
+    // All of it is for someone who isn't signed in yet.
+    Ok(Routes::public(Relay::new(&up, app).routes()))
+}
 
-impl IntoResponse for Refused {
-    fn into_response(self) -> Response {
-        match self {
-            Refused::Busy => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error": "busy"}))).into_response(),
-            Refused::Bad(e) => (StatusCode::BAD_REQUEST, Json(json!({"error": e}))).into_response(),
+fn main() -> ExitCode {
+    match Service::from_env("browser", "BROWSER") {
+        Ok(service) => service.run(open),
+        Err(e) => {
+            aza_server::error!("{e}");
+            ExitCode::FAILURE
         }
     }
 }
 
-#[derive(Deserialize)]
-struct Host {
-    approve: String,
-}
+#[cfg(test)]
+mod tests {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpStream;
 
-async fn host_request(State(app): State<Arc<SignIns>>, Json(body): Json<Host>) -> Result<Json<serde_json::Value>, Refused> {
-    Ok(Json(json!({"qr": app.host(&body.approve)?})))
-}
+    use super::*;
 
-async fn well_known_request(State(app): State<Arc<SignIns>>, Path(id): Path<String>) -> Response {
-    match app.request(&id) {
-        Some(bytes) => ([(header::CONTENT_TYPE, "application/cbor")], bytes).into_response(),
-        None => StatusCode::NOT_FOUND.into_response(),
+    async fn ask(at: std::net::SocketAddr, method: &str, path: &str, body: &str) -> String {
+        let mut s = TcpStream::connect(at).await.unwrap();
+        let head = format!("{method} {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n", body.len());
+        s.write_all((head + body).as_bytes()).await.unwrap();
+        let mut out = vec![];
+        s.read_to_end(&mut out).await.unwrap();
+        String::from_utf8_lossy(&out).into_owned()
     }
-}
 
-async fn receive(State(app): State<Arc<SignIns>>, body: Bytes) -> Result<StatusCode, Refused> {
-    app.receive(&body)?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-/// The return URL opened in a browser: iOS opens Browser for it once it has read the app-links file.
-async fn return_page() -> Html<&'static str> {
-    Html(
-        r#"<!doctype html><meta name="viewport" content="width=device-width"><title>Browser</title><p style="font:17px -apple-system;text-align:center;margin-top:40vh">Open this link on a device with Browser installed.</p>"#,
-    )
-}
-
-async fn take_certificate(State(app): State<Arc<SignIns>>, Path(fingerprint): Path<String>) -> Response {
-    match app.take(&fingerprint) {
-        Some(url) => Json(json!({"url": url})).into_response(),
-        None => StatusCode::NO_CONTENT.into_response(),
+    #[tokio::test(flavor = "multi_thread")]
+    async fn it_hands_a_mac_its_sign_in_and_nothing_else() {
+        let up = Service::new("browser").listen("127.0.0.1:0".parse().unwrap()).start(open).await.unwrap();
+        let at = up.addr;
+        for (method, path, status) in [
+            ("GET", "/healthz", "200"),
+            ("GET", "/aza", "200"),
+            ("GET", "/.well-known/aza/app", "200"),
+            ("GET", "/.well-known/apple-app-site-association", "200"),
+            ("GET", "/.well-known/aza/request/none", "404"),
+            ("GET", "/", "404"),
+            ("GET", "/v1/challenge", "404"),
+            ("GET", "/metrics", "404"),
+            ("POST", "/aza/request", "4"),
+            ("POST", "/aza", "4"),
+        ] {
+            let got = ask(at, method, path, "").await;
+            assert!(got.starts_with(&format!("HTTP/1.1 {status}")), "{method} {path}: {got}");
+        }
+        assert!(ask(at, "GET", "/.well-known/apple-app-site-association", "").await.contains("H5A6B4L9W8.network.aza.browser"));
+        up.stop().await;
     }
-}
-
-fn env(key: &str, default: &str) -> String {
-    std::env::var(key).unwrap_or_else(|_| default.into())
-}
-
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    tracing_subscriber::fmt().with_env_filter(env("RUST_LOG", "info")).init();
-    let app_id = env("BROWSER_APP", "browser.aza.network");
-    let port: u16 = env("BROWSER_PORT", "8080").parse()?;
-    let router = Router::new()
-        .route("/healthz", get(|| async { "ok" }))
-        .route("/.well-known/aza/request/{id}", get(well_known_request))
-        .route("/aza", get(return_page).post(receive))
-        .route("/aza/request", post(host_request))
-        .route("/aza/certificate/{fingerprint}", get(take_certificate))
-        .with_state(Arc::new(SignIns::new(&app_id)));
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
-    tracing::info!("listening on {port} for {app_id}");
-    axum::serve(listener, router).await?;
-    Ok(())
 }

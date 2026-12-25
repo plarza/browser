@@ -1,4 +1,3 @@
-import AzaUI
 import BrowserKit
 import UIKit
 
@@ -17,7 +16,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         browser.restore()
         AccountSync.shared.start()
         for activity in options.userActivities { take(activity) }
-        for link in options.urlContexts.map(\.url) where SceneDelegate.isWeb(link) && !Account.shared.receive(link) { browser.open(link) }
+        for link in options.urlContexts.map(\.url) where SceneDelegate.isWeb(link) && !AccountSync.shared.take(link) { browser.open(link) }
 
         #if DEBUG
         Bench.run(browser)
@@ -38,7 +37,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
-        for link in contexts.map(\.url) where SceneDelegate.isWeb(link) && !Account.shared.receive(link) { screen?.open(link) }
+        for link in contexts.map(\.url) where SceneDelegate.isWeb(link) && !AccountSync.shared.take(link) { screen?.open(link) }
     }
 
     /// The aza app's answer to signing in, https://browser.aza.network/aza#aza=…, as a universal link.
@@ -48,12 +47,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     private func take(_ activity: NSUserActivity) {
         guard activity.activityType == NSUserActivityTypeBrowsingWeb, let link = activity.webpageURL else { return }
-        if !Account.shared.receive(link) { screen?.open(link) }
+        if !AccountSync.shared.take(link) { screen?.open(link) }
     }
 
-    /// Back in front: anything another device changed comes in.
+    /// Back in front: an account that couldn't be reached is tried again.
     func sceneDidBecomeActive(_ scene: UIScene) {
-        AccountSync.shared.run()
+        AccountSync.shared.resume()
     }
 
     /// The open tabs are saved whenever the app leaves the foreground: it
@@ -70,7 +69,6 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func keep() {
         screen?.browser.save()
         Userscripts.shared.flush()
-        AccountSync.shared.run()
     }
 
     private static func isWeb(_ link: URL) -> Bool {

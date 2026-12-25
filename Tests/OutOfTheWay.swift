@@ -6,7 +6,7 @@ import AppKit
 /// window all but transparent and clicks going through it. It still draws,
 /// as a window someone could see.
 enum OutOfTheWay {
-    static var enabled: Bool { SelfTest.enabled || Probe.address != nil || Bench.enabled }
+    static var enabled: Bool { SelfTest.enabled || Probe.address != nil || Bench.enabled || BenchWindow.file != nil }
 
     /// The window behind whatever is in front, without taking focus.
     static func place(_ shell: BrowserWindowController) {

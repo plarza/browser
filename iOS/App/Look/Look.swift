@@ -10,6 +10,21 @@ typealias Settings = BrowserKit.Settings
 enum Look {
     /// Persist's blue, the Mac's: a ring on the address bar and the card.
     static let persist = UIColor(red: 0x5C / 255, green: 0x99 / 255, blue: 1, alpha: 1)
+    /// The glass's own tone, light and dark, three quarters solid.
+    static let barGround = Color(uiColor: ground())
+
+    /// A panel's ground under its glass: solid enough that a bright page behind it doesn't turn it to mud.
+    static let panel = Color(uiColor: panelGround())
+
+    private nonisolated static func panelGround() -> UIColor {
+        UIColor { @Sendable traits in traits.userInterfaceStyle == .dark ? UIColor(white: 0.11, alpha: 0.94) : UIColor(white: 0.98, alpha: 0.86) }
+    }
+
+    /// The system asks for the colour on whatever thread draws: a closure of the main actor's would stop the app there.
+    private nonisolated static func ground() -> UIColor {
+        UIColor { @Sendable traits in UIColor(white: traits.userInterfaceStyle == .dark ? 0.14 : 0.97, alpha: 0.75) }
+    }
+
     /// A card's corners in the grid.
     static let cardRadius: CGFloat = 22
     /// What stepped back behind the address sheet: its corners.
@@ -34,6 +49,15 @@ enum Look {
     static func site(_ host: String?) -> String {
         guard let host else { return "" }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+}
+
+extension View {
+    /// The bar's glass, over a page or the grid. It holds enough of its own ground that what lies under it
+    /// doesn't read through the site's name; the glass's edge stays, so it never melts into a white page.
+    func barGlass(_ shape: some Shape) -> some View {
+        background { shape.fill(Look.barGround).padding(1) }
+            .glassEffect(.regular.interactive(), in: shape)
     }
 }
 

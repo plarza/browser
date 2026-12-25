@@ -15,7 +15,8 @@ import WebKit
 /// What a tab shows is observable; the shell reads it and keeps up.
 @Observable
 public final class Tab: NSObject {
-    public let id = UUID()
+    /// The same after a relaunch.
+    public let id: UUID
 
     public internal(set) var title = ""
     public internal(set) var url: URL?
@@ -55,20 +56,25 @@ public final class Tab: NSObject {
     /// Jars given up by turning Persist off, deleted once nothing uses them.
     @ObservationIgnored private var retired: [UUID] = []
     @ObservationIgnored private(set) var isClosed = false
+    /// When it was last the one showing.
+    @ObservationIgnored var lastShown = ContinuousClock.now
 
-    init(browser: Browser?) {
+    init(browser: Browser?, id: UUID = UUID()) {
+        self.id = id
         self.browser = browser
         let identity = Identity.fresh()
         own = identity
         self.identity = identity
-        webView = Tab.makeWebView(Engine.configuration(for: identity))
+        // None of its own until it has somewhere to go: one costs 10 ms and
+        // a megabyte or two, and a hundred tabs come back at launch.
+        webView = Tab.none
         super.init()
-        attach(replacing: nil, handover: false)
     }
 
     /// A popup: WebKit hands over the configuration it must be made with,
     /// which carries the opener's data store.
     init(popupOf opener: Tab, configuration: WKWebViewConfiguration) {
+        id = UUID()
         browser = opener.browser
         self.opener = opener
         own = opener.identity
@@ -78,6 +84,10 @@ public final class Tab: NSObject {
         super.init()
         attach(replacing: nil, handover: false)
     }
+
+    /// Whether it has a web view of its own: not while it's blank, asleep,
+    /// or back from the last session and not yet shown.
+    public var hasWebView: Bool { webView !== Tab.none }
 
     /// The tab showing in `webView`, if it still is one's.
     static func showing(_ webView: WKWebView?) -> Tab? {
@@ -152,71 +162,114 @@ public final class Tab: NSObject {
         navigate(URLRequest(url: url), as: .forward, sameSite: true)
     }
 
-    public func stop() { webView.stopLoading() }
+    public func stop() { if hasWebView { webView.stopLoading() } }
 
     /// Restored at launch, asleep until first shown. `kept`: a Persist
     /// tab's jar from the last session.
-    func restore(_ url: URL, kept: UUID?) {
+    func restore(_ url: URL, title: String?, kept: UUID?) {
         if let kept {
             own = .kept(kept)
             persisting = true
         }
         pending = url
         self.url = url
-        // History's title, so nothing is kept that History doesn't already
-        // keep; the host if the page isn't in History.
-        title = url.host ?? ""
-        Task { if let known = await History.shared.title(for: url), self.pending == url { title = known } }
+        self.title = title ?? url.host ?? ""
     }
 
     /// Loads a restored or sleeping tab's address, if it has one waiting.
-    /// A sleeping tab wakes in the identity it slept in.
+    /// A sleeping tab wakes in the identity it slept in, showing the page as
+    /// it left it until the page is there again, at the place it was.
     public func wake() {
         guard let pending else { return }
-        if isAsleep {
-            isAsleep = false
-            webView = Tab.makeWebView(Engine.configuration(for: identity))
-            attach(replacing: nil, handover: false)
-            resume(pending)
-        } else {
-            load(pending, as: .reload)
-        }
+        guard let nap else { return load(pending, as: .reload) }
+        self.nap = nil
+        webView = Tab.makeWebView(Engine.configuration(for: identity))
+        attach(replacing: nil, handover: false)
+        if let picture = nap.picture { view.hold(picture: picture) }
+        if nap.place != .zero { loading.place = nap.place }
+        resume(pending)
     }
 
     // MARK: Sleeping
 
-    /// Let go of its page while out of sight (see `sleep`).
-    public internal(set) var isAsleep = false
+    /// What a sleeping tab keeps of its page.
+    private struct Nap {
+        /// The page as it looked, small enough to keep for a hundred tabs.
+        var picture: Data?
+        /// How far it was scrolled.
+        var place = CGPoint.zero
+    }
 
-    /// What every sleeping tab has for a web view: one, closed, so no
-    /// process, shared by them all.
-    private static let asleep: WKWebView = {
+    /// Let go of its page while out of sight (see `sleep`).
+    private var nap: Nap?
+    public var isAsleep: Bool { nap != nil }
+
+    /// What every tab without a page has for a web view: one, closed, so
+    /// no process, shared by them all.
+    private static let none: WKWebView = {
         let webView = makeWebView(Engine.configuration(for: .fresh()))
         closePage(webView)
         return webView
     }()
 
+    private var maySleep: Bool {
+        guard hasWebView, !isClosed, !isPopup, popups.isEmpty, page == nil, pending == nil, !isLoading,
+              let url, url.isWeb, webView.url != nil,
+              webView.cameraCaptureState == .none, webView.microphoneCaptureState == .none,
+              (webView.value(forKey: "_isPlayingAudio") as? Bool) != true else { return false }
+        return true
+    }
+
     /// Out of sight long enough: the page is let go, and its web content
     /// process with it, which is nearly all the memory and every bit of CPU
     /// a tab costs. The tab keeps its identity (cookies and storage stay in
-    /// its session), its address, title and back and forward list; shown
-    /// again, it loads where it was, as Chrome's Memory Saver and Firefox
-    /// for iOS do. Not a tab playing sound, using the camera or microphone,
-    /// loading, or with a popup that shares its page.
-    func sleep() {
-        guard !isAsleep, !isClosed, !isPopup, popups.isEmpty, page == nil, pending == nil, !isLoading,
-              let url, url.isWeb, webView.url != nil,
-              webView.cameraCaptureState == .none, webView.microphoneCaptureState == .none,
-              (webView.value(forKey: "_isPlayingAudio") as? Bool) != true else { return }
-        let old = webView
+    /// its session), its address, title and back and forward list, a picture
+    /// of the page and its place in it; shown again, it loads where it was,
+    /// as Chrome's Memory Saver and Firefox for iOS do. Not a tab playing
+    /// sound, using the camera or microphone, loading, or with a popup that
+    /// shares its page.
+    ///
+    /// `at once`: the system is short of memory, and taking pictures first
+    /// would need more.
+    func sleep(atOnce: Bool = false) {
+        guard maySleep else { return }
+        guard !atOnce else { return doze(Nap()) }
+        let page = webView
+        Task { [weak self] in
+            var nap = Nap()
+            nap.picture = await PagePicture.take(of: page)
+            if let place = try? await page.evaluateJavaScript("[scrollX, scrollY]", in: nil, contentWorld: .defaultClient) as? [Double], place.count == 2 {
+                nap.place = CGPoint(x: place[0], y: place[1])
+            }
+            // Shown again, or on its way somewhere, while that was taken.
+            guard let self, page === webView, browser?.selected !== self, maySleep else { return }
+            doze(nap)
+            Browser.emptyProcessCache()
+        }
+    }
+
+    private func doze(_ nap: Nap) {
+        let old = webView, url = url
         detach(old)
         view.clear()
         Tab.closePage(old)
-        // No web view of its own until it wakes: on the iPhone a new one
-        // starts a process at once, loaded or not.
-        webView = Tab.asleep
+        webView = Tab.none
         pending = url
-        isAsleep = true
+        self.nap = nap
+    }
+
+    /// Back where it was scrolled to before it slept, once the page is
+    /// long enough to reach there; given up as soon as someone scrolls.
+    func returnToPlace() {
+        guard let place = loading.place else { return }
+        loading.place = nil
+        let script = """
+        (() => { const x = \(place.x), y = \(place.y), end = Date.now() + 4000; let last = null;
+          const go = () => { if (last !== null && Math.abs(scrollY - last) > 2) return;
+            scrollTo(x, y); last = scrollY; if (Math.abs(last - y) > 2 && Date.now() < end) setTimeout(go, 64); };
+          go(); })()
+        """
+        webView.evaluateJavaScript(script, in: nil, in: .defaultClient, completionHandler: nil)
     }
 
     /// Closing destroys the session: the web view goes, and a Persist tab's
@@ -228,7 +281,8 @@ public final class Tab: NSObject {
         dropRetired()
         for popup in popups { popup.close() }
         popups = []
-        if !isAsleep {
+        nap = nil
+        if hasWebView {
             detach(webView)
             Tab.closePage(webView)
         }
@@ -269,8 +323,9 @@ public final class Tab: NSObject {
     /// `handover`: the old page stays up until the new one draws.
     func replaceWebView(with configuration: WKWebViewConfiguration, handover: Bool = true) {
         page = nil
-        let old = webView
-        detach(old, keepOnScreen: true)
+        nap = nil
+        let old = hasWebView ? webView : nil
+        if let old { detach(old, keepOnScreen: true) }
         // A popup's jar is its opener's; once the opener moves on, the
         // popup has nothing to share and closes.
         for popup in popups {

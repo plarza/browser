@@ -20,11 +20,11 @@ final class AddressField: NSSearchField, NSSearchFieldDelegate {
     private var deleting = false
     /// What was typed, without the filled-in part.
     private var typed = ""
-    /// The History lookup for the latest keystroke.
-    private var lookup: Task<Void, Never>?
+    private let browser: Browser
     private static let placeholder = "Search or enter website name"
 
     init(browser: Browser) {
+        self.browser = browser
         super.init(frame: .zero)
         controlSize = .large
         font = .systemFont(ofSize: 13)
@@ -33,12 +33,7 @@ final class AddressField: NSSearchField, NSSearchFieldDelegate {
         lineBreakMode = .byTruncatingTail
         delegate = self
         clear = (cell as? NSSearchFieldCell)?.cancelButtonCell
-        suggestions.onPick = { [weak self] visit in
-            guard let self else { return }
-            History.shared.picked(visit.url, after: typed)
-            suggestions.hide()
-            onSubmit(visit.url)
-        }
+        suggestions.onPick = { [weak self] in self?.pick($0) }
         following = Observer { [weak self] in self?.show(browser.selected?.url) }
     }
 
@@ -111,7 +106,6 @@ final class AddressField: NSSearchField, NSSearchFieldDelegate {
 
     func controlTextDidEndEditing(_ obj: Notification) {
         isEditing = false
-        lookup?.cancel()
         suggestions.hide()
         show(url)
     }
@@ -125,17 +119,14 @@ final class AddressField: NSSearchField, NSSearchFieldDelegate {
         self.typed = typed
         let wasDeleting = deleting
         deleting = false
-        // History answers off the main thread; an answer for text that has
-        // since changed is dropped. It also lands after AppKit has finished
-        // with the keystroke: before that, the text system puts the caret
+        let found = History.shared.complete(typed)
+        suggestions.show(tabs: browser.openTabs(for: typed), pages: found.pages)
+        // Filled in once AppKit has finished with the keystroke, still
+        // before anything is drawn: sooner, the text system puts the caret
         // back after the typed character and the filled-in part ends up
         // unselected.
-        lookup?.cancel()
-        lookup = Task { [weak self, weak editor] in
-            let found = await History.shared.complete(typed)
-            guard !Task.isCancelled, let self, let editor, currentEditor() === editor, editor.string == typed else { return }
-            suggestions.show(found.pages)
-            guard !wasDeleting,
+        RunLoop.main.perform(inModes: [.common]) { [weak self, weak editor] in MainActor.assumeIsolated {
+            guard let self, let editor, self.currentEditor() === editor, editor.string == typed, !wasDeleting,
                   editor.selectedRange() == NSRange(location: (typed as NSString).length, length: 0),
                   let fill = found.fill, fill.lowercased().hasPrefix(typed.lowercased())
             else { return }
@@ -143,21 +134,28 @@ final class AddressField: NSSearchField, NSSearchFieldDelegate {
             let start = (typed as NSString).length
             editor.textStorage?.replaceCharacters(in: NSRange(location: start, length: 0), with: rest)
             editor.setSelectedRange(NSRange(location: start, length: (rest as NSString).length))
-        }
+        } }
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
         case #selector(NSResponder.insertNewline(_:)):
-            let text = suggestions.selected?.url ?? textView.string
-            if let picked = suggestions.selected { History.shared.picked(picked.url, after: typed) }
-            suggestions.hide()
-            onSubmit(text)
+            if let picked = suggestions.selected {
+                pick(picked)
+            } else {
+                suggestions.hide()
+                onSubmit(textView.string)
+            }
             return true
         case #selector(NSResponder.cancelOperation(_:)):
             if suggestions.isShown { suggestions.hide() } else { onEscape() }
             return true
         case #selector(NSResponder.moveDown(_:)):
+            // Nothing typed in a new tab: the sites it's likeliest to go to.
+            if !suggestions.isShown, textView.string.isEmpty, url == nil {
+                typed = ""
+                suggestions.show(tabs: [], pages: History.shared.suggestions(after: nil, besides: browser.tabs.compactMap(\.url)))
+            }
             return suggestions.move(1)
         case #selector(NSResponder.moveUp(_:)):
             return suggestions.move(-1)
@@ -167,6 +165,19 @@ final class AddressField: NSSearchField, NSSearchFieldDelegate {
             return false
         default:
             return false
+        }
+    }
+
+    private func pick(_ suggestion: SuggestionList.Suggestion) {
+        suggestions.hide()
+        switch suggestion {
+        case .tab(let tab):
+            // The field lets go first: it was the other tab's.
+            onEscape()
+            browser.switchTo(tab)
+        case .page(let visit):
+            History.shared.picked(visit.url, after: typed)
+            onSubmit(visit.url)
         }
     }
 

@@ -22,8 +22,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         Blocker.shared.start()
         Userscripts.shared.start()
-        // Opens history.db in the background before the first keystroke needs it.
-        _ = History.shared
         let shell = BrowserWindowController()
         self.shell = shell
         NSApp.mainMenu = Menus.build(app: self, commands: shell.commands)
@@ -33,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SelfTest.start(shell)
         Probe.run(shell)
         Bench.run(shell.browser)
+        BenchWindow.run(shell)
         #endif
         shell.browser.restore()
         waiting.forEach(shell.open)
@@ -53,19 +52,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
-    /// Back in front: anything another device changed comes in.
+    /// Back in front: an account that couldn't be reached is tried again.
     func applicationDidBecomeActive(_ notification: Notification) {
-        AccountSync.shared.run()
-    }
-
-    /// In the background: what changed here goes out.
-    func applicationDidResignActive(_ notification: Notification) {
-        AccountSync.shared.run()
+        AccountSync.shared.resume()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         shell?.browser.save()
         Userscripts.shared.flush()
+        Records.shared.flush()
     }
 
     /// Links, and the pages Finder opens with Browser, from other apps.

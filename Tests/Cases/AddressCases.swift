@@ -19,7 +19,10 @@ extension SelfTest {
     }
 
     private var field: AddressField { shell.sidebar.addressField }
-    private var fieldEditor: NSTextView? { window.fieldEditor(true, for: field) as? NSTextView }
+    private static func address(_ suggestion: SuggestionList.Suggestion?) -> String? {
+        if case .page(let visit)? = suggestion { visit.url } else { nil }
+    }
+    var fieldEditor: NSTextView? { window.fieldEditor(true, for: field) as? NSTextView }
 
     private func addressField() async {
         let page = server.url("/page/WebKit-Test-Page")
@@ -55,8 +58,8 @@ extension SelfTest {
         let suggestions = field.suggestions
         await expect("history suggestions match by title", { suggestions.isShown && suggestions.visits.first?.title == "WebKit Test Page" })
         editor?.doCommand(by: #selector(NSResponder.moveUp(_:)))
-        check("↑ goes to the bottom of the suggestions", suggestions.selected != nil && suggestions.selected == suggestions.visits.last,
-              "selected=\(suggestions.selected?.url ?? "none")")
+        check("↑ goes to the bottom of the suggestions", suggestions.selected != nil && SelfTest.address(suggestions.selected) == suggestions.visits.last?.url,
+              "selected=\(SelfTest.address(suggestions.selected) ?? "none")")
         editor?.doCommand(by: #selector(NSResponder.moveDown(_:)))
         check("↓ from the bottom comes back to what was typed", suggestions.selected == nil)
         await shot("suggest")
@@ -178,13 +181,16 @@ extension SelfTest {
         field.focus()
         editor?.selectAll(nil)
         await type("pag")
-        await expect("the page visited most comes first", { suggestions.visits.first?.url == one.absoluteString },
+        // One of the three tabs it's open in.
+        await expect("the page visited most comes first", {
+            if case .tab(let tab)? = suggestions.all.first { tab.url == one } else { false }
+        },
                      "first=\(suggestions.visits.first?.url ?? "none")")
         guard let picked = suggestions.visits.first(where: { $0.url == two.absoluteString }) else {
             return check("the other page is listed too", false, "rows=\(suggestions.visits.map(\.url))")
         }
         guard let tab = browser.selected else { return }
-        await go(tab, two) { suggestions.onPick(picked) }
+        await go(tab, two) { suggestions.onPick(.page(picked)) }
         field.focus()
         editor?.selectAll(nil)
         await type("pa")
@@ -207,14 +213,14 @@ extension SelfTest {
             await go(tab, here) { tab.load(here) }
             await go(tab, elsewhere) { browser.go(elsewhere.absoluteString) }
         }
-        let fromHere = await History.shared.suggestions(after: here, besides: [])
+        let fromHere = History.shared.suggestions(after: here, besides: [])
         check("the site usually typed in from here comes first", fromHere.first?.url == elsewhere.absoluteString,
               "rows=\(fromHere.map(\.url))")
-        let fromNowhere = await History.shared.suggestions(after: nil, besides: [])
+        let fromNowhere = History.shared.suggestions(after: nil, besides: [])
         check("from nowhere the most frecent site comes first", fromNowhere.first?.url.hasPrefix(server.site + "/") == true,
               "rows=\(fromNowhere.map(\.url))")
         check("one page a site", fromNowhere.count == 2, "rows=\(fromNowhere.map(\.url))")
-        let besides = await History.shared.suggestions(after: here, besides: [elsewhere])
+        let besides = History.shared.suggestions(after: here, besides: [elsewhere])
         check("a site already open is left out", besides.map(\.url).allSatisfy { !$0.hasPrefix(server.other) } && besides.count == 1,
               "rows=\(besides.map(\.url))")
     }

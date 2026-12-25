@@ -1,3 +1,4 @@
+import BrowserCore
 import Foundation
 import Observation
 import WebKit
@@ -18,6 +19,8 @@ public final class Downloads: NSObject, WKDownloadDelegate {
         public let name: String
         public let file: URL
         public let site: String
+        /// Its number in the store, once it has ended.
+        @ObservationIgnored fileprivate(set) var kept: Int64?
         public internal(set) var state: State
         public internal(set) var received: Int64
         public internal(set) var expected: Int64
@@ -68,11 +71,12 @@ public final class Downloads: NSObject, WKDownloadDelegate {
 
     private override init() {
         super.init()
-        items = (Store.read([Saved].self, Downloads.file) ?? []).compactMap { saved in
+        items = Records.shared.first.downloads.compactMap { saved in
             guard let file = Downloads.place(saved.file) else { return nil }
-            // One that was still coming down when Browser stopped never finished.
-            return Item(name: saved.name, file: file, site: saved.site, state: saved.state == .active ? .failed : saved.state,
-                        received: saved.size, expected: saved.size)
+            let item = Item(name: saved.name, file: file, site: saved.site, state: Item.State(rawValue: saved.state) ?? .failed,
+                            received: saved.size, expected: saved.size)
+            item.kept = saved.id
+            return item
         }
     }
 
@@ -152,7 +156,7 @@ public final class Downloads: NSObject, WKDownloadDelegate {
             try? await Task.sleep(for: .seconds(wait))
             if let item { self?.dismiss(item) }
         }
-        save()
+        keep(item)
         ended.report?(state, item.received, item.expected)
     }
 
@@ -188,39 +192,42 @@ public final class Downloads: NSObject, WKDownloadDelegate {
 
     public func remove(_ item: Item) {
         guard item.state != .active else { return }
-        items.removeAll { $0 === item }
-        dismiss(item)
-        save()
+        forget { $0 === item }
     }
 
     /// Everything but what is still coming down. The files stay.
     public func clear() {
-        items.removeAll { $0.state != .active }
-        recent.removeAll { $0.state != .active }
-        save()
+        forget { $0.state != .active }
+    }
+
+    private func forget(_ gone: (Item) -> Bool) {
+        let ids = items.filter(gone).compactMap(\.kept)
+        items.removeAll(where: gone)
+        recent.removeAll(where: gone)
+        if !ids.isEmpty { Records.shared.write { try await $0.removeDownloads(ids: ids) } }
     }
 
     // MARK: On disk
 
-    private static let file = "downloads.json"
-
-    /// A download as downloads.json has it. One still coming down isn't
-    /// written until it ends.
-    private struct Saved: Codable {
-        var name: String
-        var file: String
-        var site: String
-        var state: Item.State
-        var size: Int64
+    /// One that has ended is kept until it's cleared. One still coming down
+    /// isn't written until it ends.
+    private func keep(_ item: Item) {
+        let download = BrowserCore.Download(id: 0, name: item.name, file: Downloads.kept(item.file), site: item.site,
+                                            state: item.state.rawValue, size: item.received)
+        Records.shared.write { [weak self] core in
+            let id = try await core.addDownload(download: download)
+            await self?.kept(item, as: id)
+        }
     }
 
-    private func save() {
-        Store.write(items.filter { $0.state != .active }.map {
-            Saved(name: $0.name, file: Downloads.kept($0.file), site: $0.site, state: $0.state, size: $0.received)
-        }, Downloads.file)
+    private func kept(_ item: Item, as id: Int64) {
+        item.kept = id
+        // Taken off the list while it was being written.
+        guard !items.contains(where: { $0 === item }) else { return }
+        Records.shared.write { try await $0.removeDownloads(ids: [id]) }
     }
 
-    /// A file's place as downloads.json keeps it. The iPhone app's own
+    /// A file's place as the store keeps it. The iPhone app's own
     /// folder moves whenever the app is updated, so a file inside it is
     /// kept by its place within, and found from wherever the folder is now.
     private static func kept(_ file: URL) -> String {

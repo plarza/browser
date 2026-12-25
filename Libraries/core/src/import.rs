@@ -110,10 +110,10 @@ fn removals(j: &Json, out: &mut Import<'_>) {
 }
 
 /// A script with all it fetched and stored, in place of what an earlier version had.
-fn script(id: &str, s: &Json, values: &Json, old: Old, before: Old, out: &mut Import<'_>) {
+fn script(id: &str, s: &Json, values: &Json, old: Old, before: Option<Old>, out: &mut Import<'_>) {
     out.from(old);
-    for c in ["scriptFiles", "scriptValues"] {
-        out.clear_under(c, id, before);
+    if let Some(before) = before {
+        ["scriptFiles", "scriptValues"].into_iter().for_each(|c| out.clear_under(c, id, before));
     }
     out.record("scripts", id)
         .value("enabled", s["enabled"].as_bool().unwrap_or(true))
@@ -192,7 +192,7 @@ pub fn item(i: &Item<'_>, out: &mut Import<'_>) -> Result<()> {
         }
         ("userscripts", id) if !id.is_empty() => {
             let j = parse(i.data)?;
-            script(id, &j["script"], &j["values"], old, Old::Version(i.version.saturating_sub(1)), out);
+            script(id, &j["script"], &j["values"], old, i.version.checked_sub(1).map(Old::Version), out);
         }
         _ => return Err(Error::App(format!("no record is made of {}", i.name))),
     }
@@ -351,9 +351,9 @@ fn scripts(folder: &Path, last_synced: i64, out: &mut Import<'_>) -> Result<()> 
         let known = state["versions"][format!("userscripts/{id}")].as_u64().unwrap_or(0);
         let changed = written(&path).max(written(&values));
         let (old, before) = if known > 0 && changed > last_synced {
-            (at(changed as f64), at(changed as f64 - 1.0))
+            (at(changed as f64), Some(at(changed as f64 - 1.0)))
         } else {
-            (Old::Version(known), Old::Version(known.saturating_sub(1)))
+            (Old::Version(known), known.checked_sub(1).map(Old::Version))
         };
         script(id, &s, &json(&values)?, old, before, out);
     }

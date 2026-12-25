@@ -2,23 +2,33 @@ import BrowserKit
 import SwiftUI
 
 /// What about://history is showing: what was searched for, and the pages
-/// History found.
+/// History found, as far down as someone has scrolled.
 @Observable
 final class HistoryModel {
     static let shared = HistoryModel()
-    var query = ""
+    var query = "" { didSet { if query != oldValue { limit = HistoryModel.page } } }
     private(set) var results: [History.Visit] = []
+    private(set) var days: [HistoryDay] = []
+    private var limit = HistoryModel.page
+    private static let page = 512
 
-    /// History's answer for the query as it stands; an answer overtaken
-    /// by a newer search is dropped.
-    func refresh() async {
-        let found = await History.shared.search(query)
-        if !Task.isCancelled { results = found }
+    func refresh() {
+        let found = History.shared.search(query, limit: limit)
+        guard found != results else { return }
+        results = found
+        days = HistoryDay.days(of: found)
+    }
+
+    /// The last row came into sight: more, if there are any.
+    func more() {
+        guard results.count == limit else { return }
+        limit += HistoryModel.page
+        refresh()
     }
 }
 
-/// about://history: every word searched across addresses and titles;
-/// entries removed one at a time, or all at once.
+/// about://history: every word searched across addresses and titles, under
+/// the days; entries removed one at a time, or all at once.
 struct HistoryPage: View {
     let open: (URL) -> Void
     @Bindable private var model = HistoryModel.shared
@@ -50,42 +60,55 @@ struct HistoryPage: View {
                 }
                 .padding(.horizontal, margin + 16)
                 .padding(.vertical, 16)
-                let devices = model.query.isEmpty ? Sync.shared.devices : []
+                let devices = model.query.isEmpty ? Records.shared.devices : []
                 if !model.results.isEmpty || !devices.isEmpty {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
                             // Another device's open tabs, while nothing is searched for.
                             ForEach(devices) { device in
-                                Text(device.name).font(.headline).padding(.top, 8).padding(.bottom, 4)
+                                Heading(device.name)
                                 ForEach(Array(device.tabs.enumerated()), id: \.offset) { _, tab in
-                                    Row(visit: History.Visit(url: tab.url.absoluteString, title: tab.title ?? ""), open: open, removable: false)
+                                    Row(visit: History.Visit(url: tab.url.absoluteString, title: tab.title ?? ""), open: open, isVisit: false)
                                     Divider()
                                 }
-                                Spacer().frame(height: 16)
                             }
-                            ForEach(model.results, id: \.url) { visit in
-                                Row(visit: visit, open: open)
-                                Divider()
+                            ForEach(model.days) { day in
+                                Heading(day.name)
+                                ForEach(day.visits, id: \.url) { visit in
+                                    Row(visit: visit, open: open)
+                                        .onAppear { if visit.url == model.results.last?.url { model.more() } }
+                                    Divider()
+                                }
                             }
                         }
+                        .padding(.bottom, 24)
                     }
                     .contentMargins(.horizontal, margin + 16, for: .scrollContent)
                 } else if model.query.isEmpty {
-                    Spacer()
+                    ContentUnavailableView("No History", systemImage: "clock")
                 } else {
                     ContentUnavailableView("No Results", systemImage: "magnifyingglass")
                 }
             }
         }
-        .task(id: Lookup(query: model.query, version: History.shared.version)) { await model.refresh() }
+        .onChange(of: Lookup(query: model.query, version: History.shared.version), initial: true) { model.refresh() }
     }
 
-    /// One page: its icon, title and address, and Remove while the pointer
-    /// is over it. Clicking opens it in this tab.
+    private struct Heading: View {
+        let text: String
+        init(_ text: String) { self.text = text }
+
+        var body: some View {
+            Text(text).font(.headline).padding(.top, 20).padding(.bottom, 6)
+        }
+    }
+
+    /// One page: its icon, title and address, and when; while the pointer
+    /// is over it Remove, in the time's place. Clicking opens it in this tab.
     private struct Row: View {
         let visit: History.Visit
         let open: (URL) -> Void
-        var removable = true
+        var isVisit = true
         @State private var hovering = false
 
         var body: some View {
@@ -97,9 +120,15 @@ struct HistoryPage: View {
                     Text(bare).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
-                Button("Remove") { History.shared.remove(visit.url) }
-                    .buttonBorderShape(.capsule)
-                    .opacity(hovering && removable ? 1 : 0)
+                if isVisit {
+                    ZStack(alignment: .trailing) {
+                        Text(visit.last, format: .dateTime.hour().minute()).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                            .opacity(hovering ? 0 : 1)
+                        Button("Remove") { History.shared.remove(visit.url) }
+                            .buttonBorderShape(.capsule)
+                            .opacity(hovering ? 1 : 0)
+                    }
+                }
             }
             .padding(.vertical, 6)
             .contentShape(Rectangle())

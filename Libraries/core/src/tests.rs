@@ -34,7 +34,7 @@ impl Folder {
             std::fs::create_dir_all(to).unwrap();
             for f in std::fs::read_dir(from).unwrap().flatten() {
                 let to = to.join(f.file_name());
-                if f.path().is_dir() { all(&f.path(), &to) } else { drop(std::fs::copy(f.path(), to).unwrap()) }
+                if f.path().is_dir() { all(&f.path(), &to) } else { let _ = std::fs::copy(f.path(), to).unwrap(); }
             }
         }
         let f = Folder::new();
@@ -80,6 +80,7 @@ impl Device {
     }
 
     async fn sync(&self) {
+        self.settled().await;
         self.records.account().sync(&self.log).await.unwrap();
         assert_eq!(self.records.account().status().problem, None);
         self.settled().await;
@@ -95,7 +96,7 @@ impl Device {
                     Ok(Visit { url: r.get(0)?, title: r.get(1)?, visits: r.get(2)?, last: r.get(3)? })
                 })
             });
-            if rows.await.unwrap() == self.history.search("", 1 << 20) {
+            if self.history.is_loaded() && rows.await.unwrap() == self.history.search("", 1 << 20) {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(16)).await;
@@ -139,6 +140,10 @@ async fn an_erased_address_is_gone_from_every_file_and_every_device() {
     assert_eq!(two.history.search("lantern", 8)[0].visits, 2 + 7);
     assert!(!a.holding("secret-lan").is_empty() && !b.holding("secret-lan").is_empty());
 
+    // An open tab's address is kept as long as it's open: his is somewhere else by now.
+    for d in [&one, &two] {
+        d.records.set_here_now("tabs", "{}".into()).unwrap();
+    }
     one.history.remove(SECRET);
     one.history.erased().await.unwrap();
     assert_eq!(a.holding("secret-lan"), Vec::<PathBuf>::new());
@@ -320,7 +325,7 @@ async fn damaged_files_cost_only_themselves() {
     let whole = std::fs::read(a.0.join("history.db")).unwrap();
     let mut db = whole.clone();
     // A page from the middle of the visits.
-    let at = memchr::memmem::find(&db, b"https://old200.example").unwrap() / 4096 * 4096;
+    let at = memchr::memmem::find(&db, b"Old page 200").unwrap() / 4096 * 4096;
     db[at..at + 4096].fill(0xA5);
     a.put("history.db", &db);
     a.put("tabs.json", "{\"tabs\": [");
@@ -396,9 +401,9 @@ async fn a_part_turned_off_stays_here_and_comes_together_again() {
     assert!(!one.records.is_on(Part::History) && one.history.count() == 2);
     one.records.turn(Part::History, true, "one").await.unwrap();
     one.history.load(0).await.unwrap();
-    for d in [&one, &two, &one] {
+    for (n, d) in [&one, &two, &one].into_iter().enumerate() {
         d.sync().await;
-        assert_eq!(d.urls().len(), 3);
+        assert_eq!((n, d.urls()), (n, ["https://alone.example/", "https://shared.example/", "https://two.example/"].map(String::from).to_vec()));
     }
     for d in [&one, &two] {
         assert_eq!(d.history.search("shared", 8)[0].visits, 3);
@@ -431,8 +436,10 @@ async fn another_account_gets_a_store_of_its_own_with_everything_in_it() {
     has_its_own(&d).await;
     let (other, b) = (self::node(), Folder::new());
     let e = Device::open(&b, &other, 2).await;
-    d.records.account().sync(&other.client(1)).await.unwrap();
-    e.sync().await;
+    // Files go too, which a round of records alone doesn't do.
+    d.records.account().once("second", other.client(1)).await.unwrap();
+    e.records.account().once("second", other.client(2)).await.unwrap();
+    e.settled().await;
     assert_eq!(e.history.count(), 300);
     assert_eq!(std::fs::read(e.records.new_tab_image().await.unwrap().unwrap()).unwrap(), b"a picture");
     // Cut short before the copy was whole, the old one stays.

@@ -108,7 +108,7 @@ struct NewTabThumbnail: View {
 
     var body: some View {
         Group {
-            if let url = Settings.newTabImageInUse, let image = NSImage(contentsOf: url) {
+            if let url = Preferences.shared.newTabImageInUse, let image = NSImage(contentsOf: url) {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
             } else {
                 Color.secondary.opacity(0.1)

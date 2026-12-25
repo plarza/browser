@@ -81,11 +81,12 @@ pub(crate) struct Row {
 }
 
 struct Page {
-    /// Address, title, and both in lower case, the address bare: one piece of memory a page.
+    /// Address, then title.
     text: Box<str>,
     url: u32,
-    title: u32,
-    bare: u32,
+    /// Where its lower case text is in `Index::lower`: the bare address, a line end, and the title.
+    from: u32,
+    to: u32,
     /// Which site it's of, in `Index::sites`.
     site: u32,
     visits: i64,
@@ -98,14 +99,7 @@ impl Page {
         &self.text[..self.url as usize]
     }
     fn title(&self) -> &str {
-        &self.text[self.url as usize..self.title as usize]
-    }
-    fn bare(&self) -> &str {
-        &self.text[self.title as usize..self.bare as usize]
-    }
-    /// The bare address, a line end, and the title, in lower case.
-    fn lower(&self) -> &str {
-        &self.text[self.title as usize..]
+        &self.text[self.url as usize..]
     }
     fn visit(&self) -> Visit {
         Visit { url: self.url().into(), title: self.title().into(), visits: self.visits, last: self.last }
@@ -131,9 +125,17 @@ pub(crate) struct Opening {
 
 #[derive(Default)]
 pub(crate) struct Index {
-    pages: HashMap<Box<str>, Page>,
-    /// The addresses' keys in `pages`, the most frecent first.
-    order: Vec<(f64, Box<str>)>,
+    /// A page keeps its place here until it goes, and the next one takes it.
+    pages: Vec<Option<Page>>,
+    free: Vec<u32>,
+    place: HashMap<Box<str>, u32>,
+    /// Every page's text in lower case, in one piece, for looking through all of it at once.
+    lower: String,
+    /// Where each piece of it starts and whose it is, in order. Those of pages gone are blank.
+    starts: Vec<(u32, u32)>,
+    blank: usize,
+    /// Places in `pages`, the most frecent first.
+    order: Vec<(f64, u32)>,
     /// Every site there was, and how many pages it has now.
     sites: Vec<(Box<str>, u32)>,
     site_of: HashMap<Box<str>, u32>,
@@ -164,9 +166,13 @@ pub(crate) fn site(host: &str) -> &str {
     host.strip_prefix("www.").unwrap_or(host)
 }
 
-fn before(a: &(f64, Box<str>), b: &(f64, Box<str>)) -> std::cmp::Ordering {
-    b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1))
+fn before(a: &(f64, u32), b: &(f64, u32)) -> std::cmp::Ordering {
+    b.0.total_cmp(&a.0).then(a.1.cmp(&b.1))
 }
+
+/// So many matches are worth looking up one by one. A word in more pages than that is a common
+/// one, and the most frecent pages soon answer it.
+const FEW: usize = 512;
 
 /// Whether a word of the text starts where `at` is.
 fn starts_word(text: &str, at: usize, word: &str) -> bool {
@@ -175,24 +181,22 @@ fn starts_word(text: &str, at: usize, word: &str) -> bool {
 
 impl Index {
     pub fn len(&self) -> usize {
-        self.pages.len()
+        self.place.len()
     }
 
     pub fn from(rows: impl IntoIterator<Item = Row>) -> Index {
         let mut i = Index::default();
         for r in rows {
-            let key: Box<str> = r.url.as_str().into();
-            let page = i.page(r);
-            i.order.push((page.frecency, key.clone()));
-            i.pages.insert(key, page);
+            let frecency = r.frecency;
+            let at = i.add(r);
+            i.order.push((frecency, at));
         }
-        i.order.sort_by(before);
+        i.order.sort_unstable_by(before);
         i
     }
 
-    fn page(&mut self, r: Row) -> Page {
-        let lower = bare(&r.url).to_lowercase();
-        let title = r.title.to_lowercase();
+    /// Puts a page everywhere but in the order.
+    fn add(&mut self, r: Row) -> u32 {
         let name = host(&r.url);
         let name = site(&name);
         let n = match self.site_of.get(name) {
@@ -204,27 +208,50 @@ impl Index {
             }
         };
         self.sites[n as usize].1 += 1;
-        let url = r.url.len();
-        let shown = url + r.title.len();
-        let end = shown + lower.len();
-        Page {
-            text: [r.url.as_str(), &r.title, &lower, "\n", &title].concat().into(),
-            url: url as u32,
-            title: shown as u32,
-            bare: end as u32,
+        let from = self.lower.len() as u32;
+        self.lower += &bare(&r.url).to_lowercase();
+        self.lower.push('\n');
+        self.lower += &r.title.to_lowercase();
+        let page = Page {
+            text: [r.url.as_str(), &r.title].concat().into(),
+            url: r.url.len() as u32,
+            from,
+            to: self.lower.len() as u32,
             site: n,
             visits: r.visits,
             last: r.last,
             frecency: r.frecency,
-        }
+        };
+        self.lower.push('\n');
+        let at = match self.free.pop() {
+            Some(at) => {
+                self.pages[at as usize] = Some(page);
+                at
+            }
+            None => {
+                self.pages.push(Some(page));
+                self.pages.len() as u32 - 1
+            }
+        };
+        self.starts.push((from, at));
+        self.place.insert(r.url.into(), at);
+        at
+    }
+
+    fn page(&self, url: &str) -> Option<&Page> {
+        self.pages[*self.place.get(url)? as usize].as_ref()
+    }
+
+    fn low(&self, p: &Page) -> &str {
+        &self.lower[p.from as usize..p.to as usize]
+    }
+
+    fn all(&self) -> impl Iterator<Item = &Page> {
+        self.pages.iter().flatten()
     }
 
     pub fn get(&self, url: &str) -> Option<Row> {
-        self.pages.get(url).map(|p| Row { url: p.url().into(), title: p.title().into(), visits: p.visits, last: p.last, frecency: p.frecency })
-    }
-
-    pub fn title(&self, url: &str) -> Option<&str> {
-        self.pages.get(url).map(Page::title).filter(|t| !t.is_empty())
+        self.page(url).map(|p| Row { url: p.url().into(), title: p.title().into(), visits: p.visits, last: p.last, frecency: p.frecency })
     }
 
     /// Whether any page is of this host, `www.` aside.
@@ -233,27 +260,84 @@ impl Index {
     }
 
     pub fn put(&mut self, r: Row) {
-        self.take(&r.url.clone());
-        let key: Box<str> = r.url.as_str().into();
-        let page = self.page(r);
-        let place = (page.frecency, key.clone());
-        let at = self.order.partition_point(|o| before(o, &place).is_lt());
-        self.order.insert(at, place);
-        self.pages.insert(key, page);
+        // A visit changes numbers only, and most changes are visits.
+        if let Some(at) = self.place.get(r.url.as_str()).copied()
+            && let Some(p) = &mut self.pages[at as usize]
+            && p.title() == r.title
+        {
+            let old = std::mem::replace(&mut p.frecency, r.frecency);
+            (p.visits, p.last) = (r.visits, r.last);
+            self.unorder(old, at);
+            return self.reorder(r.frecency, at);
+        }
+        self.take(&r.url);
+        let frecency = r.frecency;
+        let at = self.add(r);
+        self.reorder(frecency, at);
+    }
+
+    fn reorder(&mut self, frecency: f64, at: u32) {
+        let place = (frecency, at);
+        let i = self.order.partition_point(|o| before(o, &place).is_lt());
+        self.order.insert(i, place);
+    }
+
+    fn unorder(&mut self, frecency: f64, at: u32) {
+        if let Ok(i) = self.order.binary_search_by(|o| before(o, &(frecency, at))) {
+            self.order.remove(i);
+        }
     }
 
     pub fn take(&mut self, url: &str) -> bool {
-        let Some(p) = self.pages.remove(url) else { return false };
+        let Some(at) = self.place.remove(url) else { return false };
+        let Some(p) = self.pages[at as usize].take() else { return false };
+        self.free.push(at);
         self.sites[p.site as usize].1 -= 1;
-        let place = (p.frecency, url.into());
-        if let Ok(at) = self.order.binary_search_by(|o| before(o, &place)) {
-            self.order.remove(at);
+        self.unorder(p.frecency, at);
+        // Nothing of it stays, here either.
+        let (from, to) = (p.from as usize, p.to as usize);
+        self.lower.replace_range(from..to, &"\n".repeat(to - from));
+        self.blank += to - from;
+        if self.blank > self.lower.len() / 2 {
+            self.pack();
         }
         true
     }
 
+    /// The text without its blanks.
+    fn pack(&mut self) {
+        let old = std::mem::take(&mut self.lower);
+        self.blank = 0;
+        self.starts.clear();
+        for (at, p) in (0u32..).zip(&mut self.pages) {
+            let Some(p) = p else { continue };
+            let from = self.lower.len() as u32;
+            self.lower += &old[p.from as usize..p.to as usize];
+            (p.from, p.to) = (from, self.lower.len() as u32);
+            self.lower.push('\n');
+            self.starts.push((from, at));
+        }
+    }
+
     fn by_frecency(&self) -> impl Iterator<Item = &Page> {
-        self.order.iter().filter_map(|(_, url)| self.pages.get(url))
+        self.order.iter().filter_map(|(_, at)| self.pages[*at as usize].as_ref())
+    }
+
+    /// The pages with this in them, the most frecent first, if they're few.
+    fn few(&self, find: &memmem::Finder) -> Option<Vec<&Page>> {
+        let (mut found, mut from): (Vec<&Page>, usize) = (vec![], 0);
+        while let Some(at) = find.find(&self.lower.as_bytes()[from..]).map(|i| i + from) {
+            let i = self.starts.partition_point(|s| s.0 as usize <= at).checked_sub(1)?;
+            // On from the next page: one match is enough to look at it.
+            from = self.starts.get(i + 1).map_or(self.lower.len(), |s| s.0 as usize);
+            // A match over a page's end is no page's.
+            found.extend(self.pages[self.starts[i].1 as usize].as_ref().filter(|p| p.from == self.starts[i].0));
+            if found.len() > FEW {
+                return None;
+            }
+        }
+        found.sort_by(|a, b| b.frecency.total_cmp(&a.frecency));
+        Some(found)
     }
 
     // MARK: The address field
@@ -271,7 +355,12 @@ impl Index {
             return None;
         }
         if typed.contains('/') {
-            return self.by_frecency().find(|p| p.bare().len() > typed.len() && p.bare().starts_with(typed)).map(|p| bare(p.url()).into());
+            let is = |p: &&Page| self.low(p).split('\n').next().is_some_and(|b| b.len() > typed.len() && b.starts_with(typed));
+            let found = match self.few(&memmem::Finder::new(typed)) {
+                Some(few) => few.into_iter().find(is),
+                None => self.by_frecency().find(is),
+            };
+            return found.map(|p| bare(p.url()).into());
         }
         let mut score: HashMap<u32, f64> =
             (0u32..).zip(&self.sites).filter(|(_, (name, n))| *n > 0 && name.len() > typed.len() && name.starts_with(typed)).map(|(i, _)| (i, 0.0)).collect();
@@ -279,7 +368,7 @@ impl Index {
             return None;
         }
         // A site's score is the sum of its pages' scores today.
-        for p in self.pages.values() {
+        for p in self.all() {
             if let Some(s) = score.get_mut(&p.site) {
                 *s += (FADE * (p.frecency - today)).exp();
             }
@@ -309,12 +398,18 @@ impl Index {
         // the last of the best so far, no page after it does better.
         let most = 100.0 * words.len() as f64;
         let mut best: Vec<(f64, &Page)> = Vec::with_capacity(room + 1);
-        for p in self.by_frecency() {
+        // The longest word is the likeliest to be in few pages.
+        let few = find.iter().max_by_key(|(w, _)| w.len()).and_then(|(_, f)| self.few(f));
+        let looked: Box<dyn Iterator<Item = &Page>> = match few {
+            Some(few) => Box::new(few.into_iter()),
+            None => Box::new(self.by_frecency()),
+        };
+        for p in looked {
             let frecency = POINTS * p.frecency;
             if best.len() == room && best.last().is_none_or(|b| frecency + most <= b.0) {
                 break;
             }
-            let Some(points) = points(p, &find) else { continue };
+            let Some(points) = points(self.low(p), &find) else { continue };
             let rank = frecency + points;
             if best.len() == room && rank <= best[room - 1].0 || picked.iter().any(|q| std::ptr::eq(*q, p)) {
                 continue;
@@ -336,7 +431,7 @@ impl Index {
             *r = r.max(uses);
         }
         let mut all: Vec<(f64, &Page)> =
-            rank.into_iter().filter(|(_, r)| *r >= picks::FORGOTTEN).filter_map(|(url, r)| Some((r, self.pages.get(url)?))).collect();
+            rank.into_iter().filter(|(_, r)| *r >= picks::FORGOTTEN).filter_map(|(url, r)| Some((r, self.page(url)?))).collect();
         all.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| b.1.frecency.total_cmp(&a.1.frecency)));
         all.truncate(limit);
         all.into_iter().map(|(_, p)| p).collect()
@@ -394,7 +489,7 @@ impl Index {
     pub fn search(&self, query: &str, limit: usize) -> Vec<Visit> {
         let query = query.to_lowercase();
         let find: Vec<memmem::Finder> = query.split_whitespace().map(|w| memmem::Finder::new(w.as_bytes())).collect();
-        let mut all: Vec<&Page> = self.pages.values().filter(|p| find.iter().all(|f| f.find(p.lower().as_bytes()).is_some())).collect();
+        let mut all: Vec<&Page> = self.all().filter(|p| find.iter().all(|f| f.find(self.low(p).as_bytes()).is_some())).collect();
         let later = |a: &&Page, b: &&Page| b.last.total_cmp(&a.last).then_with(|| a.url().cmp(b.url()));
         if all.len() > limit && limit > 0 {
             all.select_nth_unstable_by(limit - 1, later);
@@ -405,8 +500,8 @@ impl Index {
     }
 }
 
-fn points(p: &Page, find: &[(&str, memmem::Finder)]) -> Option<f64> {
-    let (lower, mut sum) = (p.lower(), 0.0);
+fn points(lower: &str, find: &[(&str, memmem::Finder)]) -> Option<f64> {
+    let mut sum = 0.0;
     for (word, f) in find {
         let first = f.find(lower.as_bytes())?;
         sum += if first == 0 {
@@ -492,6 +587,15 @@ mod tests {
         assert!(!i.knows("a.example"));
         assert_eq!((i.len(), i.order.len()), (1, 1));
         assert!(i.search("again", 8).is_empty());
+        assert!(!i.lower.contains("again") && !i.lower.contains("a.example"));
+        // Many come and go, and what's left is still found.
+        for n in 0..2000 {
+            i.put(row(&format!("https://passing{n}.example/"), "Passing", 5.0));
+            i.take(&format!("https://passing{n}.example/"));
+        }
+        assert!(i.lower.len() < 4096, "{}", i.lower.len());
+        assert_eq!(urls(&i.complete("b.ex", 8, 3.0).pages), ["https://b.example/"]);
+        assert!(i.complete("passing", 8, 3.0).pages.is_empty());
     }
 
     #[test]

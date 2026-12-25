@@ -1,9 +1,8 @@
 import Foundation
-import Observation
 
 /// The whole of what a person can set. Nothing in here can switch a
 /// protection off; there is no key that would.
-public struct Settings: Codable, Equatable, Sendable {
+nonisolated public struct Settings: Codable, Equatable, Sendable {
     /// A search URL with `%s` where the words go. Empty until someone sets
     /// one: there is no default.
     public var searchTemplate = ""
@@ -53,7 +52,7 @@ public struct Settings: Codable, Equatable, Sendable {
 
     public init() {}
 
-    /// A file saved by an older Browser lacks the newer keys: those keep
+    /// Settings saved by an older Browser lack the newer keys: those keep
     /// their defaults, and everything it did save is kept.
     public init(from decoder: Decoder) throws {
         let saved = try decoder.container(keyedBy: CodingKeys.self)
@@ -70,14 +69,6 @@ public struct Settings: Codable, Equatable, Sendable {
         read(.fill, into: &fill)
         read(.fillBlur, into: &fillBlur)
         read(.fillTransparency, into: &fillTransparency)
-    }
-
-    /// A picture someone chose for blank tabs, kept beside the settings.
-    public static var newTabImage: URL { Store.url("newtab-image") }
-
-    /// The picture blank tabs show now: the chosen one, else Browser's own.
-    public static var newTabImageInUse: URL? {
-        FileManager.default.fileExists(atPath: newTabImage.path) ? newTabImage : Bundle.main.url(forResource: "morning", withExtension: "webp")
     }
 }
 
@@ -96,45 +87,6 @@ public struct SearchEngine: Identifiable, Equatable, Sendable {
         SearchEngine(name: "Startpage", template: "https://www.startpage.com/do/search?query=%s", icon: "startpage.png"),
         SearchEngine(name: "Kagi", template: "https://kagi.com/search?q=%s", icon: "kagi.png"),
     ]
-}
-
-/// The settings in use, saved as they change.
-@Observable
-public final class Preferences {
-    public static let shared = Preferences()
-
-    public var settings: Settings {
-        get { saved }
-        set { save(newValue) }
-    }
-
-    private var saved: Settings
-
-    /// Bumped when the chosen new tab picture's file changes under the same setting.
-    public private(set) var newTabImageVersion = 0
-
-    private init() {
-        saved = Store.read(Settings.self, "settings.json") ?? Settings()
-    }
-
-    private func save(_ new: Settings) {
-        var new = new
-        new.whitelist = Whitelist.normalise(new.whitelist)
-        let old = saved
-        guard new != old else { return }
-        saved = new
-        Store.write(new, "settings.json")
-        // A domain taken off the whitelist leaves nothing behind.
-        for gone in Set(old.whitelist).subtracting(new.whitelist) {
-            Task {
-                await Identity.forget(whitelisted: gone)
-                if await !History.shared.knows(host: gone) { Favicons.shared.forget(host: gone) }
-            }
-        }
-        if new.filterLists != old.filterLists { Blocker.shared.refresh(force: true) }
-    }
-
-    public func newTabImageChanged() { newTabImageVersion += 1 }
 }
 
 /// The domains whose jar survives. Each gets a data store of its own on

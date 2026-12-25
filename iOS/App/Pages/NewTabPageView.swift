@@ -43,7 +43,7 @@ final class NewTabPageView: UIView {
         switch settings.newTabPage {
         case .image:
             backgroundColor = .systemBackground
-            guard showing, let file = Settings.newTabImageInUse else { picture.image = nil; return }
+            guard showing, let file = Preferences.shared.newTabImageInUse else { picture.image = nil; return }
             let key = "\(file.path)#\(version)"
             if let decoded = NewTabPageView.decoded, decoded.key == key {
                 picture.image = decoded.image

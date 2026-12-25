@@ -15,6 +15,7 @@ tabs, history, settings and userscripts sync end-to-end encrypted.
 ## Run
 
 ```sh
+mise run libraries       # the Rust core and the aza libraries, first
 mise run build:mac       # debug build in build/mac/Build/Products/Debug/Browser.app
 mise run install         # Release build into /Applications
 mise run testflight      # iPhone build to TestFlight
@@ -30,7 +31,9 @@ mise run screenshot      # redraw the screenshot above from release/screenshot.t
 3. **Block.** Content rules compiled daily from the main filter lists block ads and trackers in
    WebKit's networking, and their scriptlets run only on the sites a rule names.
 4. **Run.** Violentmonkey-style userscripts and Safari web extensions run on WebKit's own engines.
-   Favicons and history stay local; `about://history` and `about://help` list the rest.
+   Favicons stay local; `about://history` and `about://help` list the rest.
+5. **Remember.** [`Libraries/core`](Libraries/core/) keeps history, settings and scripts in one store
+   and in memory: suggestions come inside the keystroke, and what's erased leaves every file.
 
 What it does and leaves out is in [SPEC.md](SPEC.md).
 
@@ -39,6 +42,7 @@ What it does and leaves out is in [SPEC.md](SPEC.md).
 Needs Apple Silicon, macOS 27, Xcode 27 and mise.
 
 ```sh
+mise run test:core             # history, sync and import, in Rust
 mise run test                  # self-test against a local site, no internet needed
 mise run test -- 'tab list'    # one case
 mise run bench:mac             # launch, 10 busy tabs, 30 s idle: CPU and memory

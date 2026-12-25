@@ -24,6 +24,7 @@ final class ScreenController: UIViewController, ScreenActions {
     private let shrunk = ShrunkPage()
     private let frost = Frost()
     private let barHolder = UIView()
+    private let floor = PageFloor()
     private lazy var sheet = AddressSheetController(behind: behind) { [unowned self] in go($0, for: $1) } landed: { [unowned self] in settled() }
     private var opening: GridOpening!
 
@@ -61,6 +62,7 @@ final class ScreenController: UIViewController, ScreenActions {
         behind.addSubview(shrunk)
         behind.addSubview(frost)
         behind.addSubview(barHolder)
+        barHolder.addSubview(floor)
         add(UIHostingController(rootView: BarView(browser: browser, bar: bar, pictures: pictures, screen: self)), to: barHolder)
         add(sheet, to: view)
 
@@ -77,7 +79,10 @@ final class ScreenController: UIViewController, ScreenActions {
             pages.view.alpha = 0
         }
         opening.move.set(browser.selected == nil ? 1 : 0)
-        following = [Observer { [weak self] in self?.selectionChanged() }]
+        following = [
+            Observer { [weak self] in self?.selectionChanged() },
+            Observer { [weak self] in if let self { floor.isLow = bar.isCollapsed } },
+        ]
     }
 
     private func add(_ child: UIViewController, to holder: UIView) {
@@ -101,7 +106,7 @@ final class ScreenController: UIViewController, ScreenActions {
 
     override func didReceiveMemoryWarning() {
         super.didReceiveMemoryWarning()
-        pictures.shed(keeping: browser.tabs)
+        pictures.shed(keeping: browser.selected)
     }
 
     // MARK: Home and away
@@ -111,6 +116,7 @@ final class ScreenController: UIViewController, ScreenActions {
         let closed = browser.selected == nil ? pages.lastPicture() : nil
         pages.update()
         frost.isWanted = browser.selected.map { $0.page == nil && !$0.isBlank } ?? false
+        floor.watch(browser.selected.flatMap { $0.page == nil && !$0.isBlank && $0.hasWebView ? $0.webView : nil })
         guard let closed, opening.move.value < 1 else { return }
         // The last tab closed itself. With no card to land on, the page
         // shrinks towards the middle and fades, leaving the empty grid.
@@ -194,8 +200,11 @@ final class ScreenController: UIViewController, ScreenActions {
             }
         }
         sheet.raise(for: tab == nil ? .newTab : .current, address: tab?.url?.absoluteString ?? "",
-                    after: browser.selected?.url, besides: browser.tabs.compactMap(\.url))
+                    after: browser.selected?.url, besides: browser.tabs.compactMap(\.url),
+                    page: tab, tabs: { [weak self] in self?.browser.openTabs(for: $0) ?? [] }) { [weak self] tab in self?.browser.select(tab); self?.showPage() }
     }
+
+    func go(_ address: String) { if let url = URL(string: address) { open(url) } }
 
     func showSettings() {
         present(UIHostingController(rootView: SettingsSheet(screen: self)), animated: true)

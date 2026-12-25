@@ -1,3 +1,4 @@
+import BrowserCore
 import Foundation
 import Observation
 import WebKit
@@ -19,6 +20,9 @@ public final class Userscripts: NSObject {
     /// Where each script runs, worked out when it is installed or changed
     /// rather than at every navigation.
     @ObservationIgnored private var rules: [String: UserscriptRules] = [:]
+    /// Counts what's changed here, so that a reading from before a change
+    /// doesn't undo it.
+    @ObservationIgnored private var changes = 0
     private let values: UserscriptValues
     private let pages: UserscriptPages
     private let bridge: UserscriptBridge
@@ -32,9 +36,16 @@ public final class Userscripts: NSObject {
         self.bridge = bridge
         injection = UserscriptInjection(bridge: bridge, values: values)
         super.init()
-        scripts = UserscriptStore.scripts()
-        values.load(for: scripts)
-        for script in scripts { rules[script.id] = UserscriptRules(script.meta) }
+        for (record, kept) in Records.shared.first.scripts {
+            let script = Userscript(record)
+            scripts.append(script)
+            rules[script.id] = UserscriptRules(script.meta)
+            values.take(Userscripts.values(kept), of: script.id)
+        }
+    }
+
+    private nonisolated static func values(_ kept: [Named]) -> [String: String] {
+        Dictionary(kept.map { ($0.name, $0.value) }) { $1 }
     }
 
     /// Keeps the installed scripts updated, and hears what becomes of
@@ -139,10 +150,15 @@ public final class Userscripts: NSObject {
     }
 
     public func remove(_ id: String) {
+        changes += 1
+        forget(id)
+        Records.shared.write { try await $0.removeScript(id: id) }
+    }
+
+    private func forget(_ id: String) {
         scripts.removeAll { $0.id == id }
         rules[id] = nil
         values.remove(id)
-        UserscriptStore.remove(id)
         injection.changed(id)
     }
 
@@ -151,13 +167,46 @@ public final class Userscripts: NSObject {
         UserscriptSyntax.error(in: source, topLevelAwait: meta?.topLevelAwait == true)
     }
 
-    /// Keeps a new or changed script, in memory and on disk. It reaches a
-    /// page at its next load: nothing reloads, since a reload wipes.
+    /// Keeps a new or changed script. It reaches a page at its next load:
+    /// nothing reloads, since a reload wipes.
     func put(_ script: Userscript) {
-        if let index = scripts.firstIndex(where: { $0.id == script.id }) { scripts[index] = script } else { scripts.append(script) }
+        changes += 1
+        let record = script.record
+        Records.shared.write { try await $0.putScript(script: record) }
+        take(script)
+    }
+
+    private func take(_ script: Userscript) {
+        if let index = scripts.firstIndex(where: { $0.id == script.id }) {
+            guard scripts[index] != script else { return }
+            scripts[index] = script
+        } else {
+            scripts.append(script)
+        }
         rules[script.id] = UserscriptRules(script.meta)
-        UserscriptStore.write(script)
         injection.changed(script.id)
+    }
+
+    /// Another device changed a script or its values, or this one did and
+    /// hears of it.
+    func readAgain() {
+        let asked = changes
+        Records.shared.write { [weak self] core in
+            var found: [(script: Userscript, values: [String: String])] = []
+            for record in try await core.scripts() {
+                found.append((Userscript(record), Userscripts.values(try await core.scriptValues(script: record.id))))
+            }
+            await self?.take(found, asked: asked)
+        }
+    }
+
+    private func take(_ found: [(script: Userscript, values: [String: String])], asked: Int) {
+        guard asked == changes else { return }
+        for script in scripts where !found.contains(where: { $0.script.id == script.id }) { forget(script.id) }
+        for (script, kept) in found {
+            take(script)
+            values.take(kept, of: script.id)
+        }
     }
 
     /// A script's values as a backup has them, in place of its own.
@@ -172,7 +221,7 @@ public final class Userscripts: NSObject {
     /// running. Observable: a view reading it is told when a page's scripts
     /// or their commands change.
     public func scripts(on webView: WKWebView?) -> [OnPage] {
-        guard let webView else { return [] }
+        guard !scripts.isEmpty, let webView else { return [] }
         let page = pages.page(in: webView)
         // Read so that whoever is watching hears of the next page too,
         // whether or not a script runs on it.

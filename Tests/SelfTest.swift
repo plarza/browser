@@ -69,7 +69,7 @@ final class SelfTest {
         }
     }
 
-    private static func settings(for server: TestServer) -> Settings {
+    static func settings(for server: TestServer) -> Settings {
         var settings = Settings()
         settings.filterLists = [server.url("/filters.txt").absoluteString]
         settings.searchTemplate = server.site + "/search?q=%s"

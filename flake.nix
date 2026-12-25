@@ -34,7 +34,7 @@
       );
       args = {
         pname = "browser-server";
-        version = "0.1.0";
+        version = "2.0.0";
         src = craneLib.cleanCargoSource ./server;
         strictDeps = true;
         doCheck = false;

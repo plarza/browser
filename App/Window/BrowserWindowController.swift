@@ -179,7 +179,7 @@ final class BrowserWindowController: NSWindowController {
     // MARK: Keyboard focus
 
     func focusPage() {
-        guard let tab = browser.selected else { return }
+        guard let tab = browser.selected, tab.hasWebView else { return }
         window?.makeFirstResponder(tab.webView)
     }
 

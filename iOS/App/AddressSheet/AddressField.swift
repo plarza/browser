@@ -17,8 +17,10 @@ struct AddressField: UIViewRepresentable {
     func makeUIView(context: Context) -> Field {
         let field = Field()
         field.text = address
-        field.placeholder = Look.placeholder
-        field.font = .systemFont(ofSize: 19)
+        // The system's hint is too faint on glass over a page.
+        field.attributedPlaceholder = NSAttributedString(string: Look.placeholder, attributes: [.foregroundColor: UIColor.label.withAlphaComponent(0.7)])
+        field.font = .preferredFont(forTextStyle: .title3)
+        field.adjustsFontForContentSizeCategory = true
         field.keyboardType = .webSearch
         field.returnKeyType = .go
         field.autocapitalizationType = .none

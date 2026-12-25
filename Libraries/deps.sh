@@ -17,5 +17,4 @@ pin() { sed -n "s/^$1 //p" "$2"; }
 unpack sync "$(pin sync deps.lock)" .deps/sync
 unpack core "$(pin core deps.lock)" .deps/core
 unpack ui "$(pin ui deps.lock)" .deps/ui
-# Newer than what aza-sync's last commit names: the store that leaves nothing of what's erased.
-for name in store protocol; do unpack $name "$(pin $name deps.lock)" .deps/sync/.deps/$name; done
+for name in store protocol; do unpack $name "$(pin $name .deps/sync/deps.lock)" .deps/sync/.deps/$name; done

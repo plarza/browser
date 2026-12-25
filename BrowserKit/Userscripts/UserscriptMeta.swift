@@ -2,7 +2,7 @@ import Foundation
 
 /// A userscript's `// ==UserScript==` block, read the way Violentmonkey
 /// reads it.
-public struct UserscriptMeta: Equatable, Sendable {
+nonisolated public struct UserscriptMeta: Equatable, Sendable {
     public var name = ""
     public var namespace = ""
     public var version = ""

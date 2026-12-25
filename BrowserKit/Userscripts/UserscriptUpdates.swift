@@ -7,15 +7,17 @@ extension Userscripts {
     /// When the scripts were last checked.
     private static let checked = "userscripts-checked.json"
 
-    /// Checks now if a day has passed, and looks again every hour.
+    /// Checks now if a day has passed, and again a day after each check.
     func checkForUpdatesDaily() {
         Task {
             while !Task.isCancelled {
                 let last = Store.read(Date.self, Userscripts.checked) ?? .distantPast
-                if Date().timeIntervalSince(last) > 24 * 60 * 60, scripts.contains(where: { !$0.edited }) {
-                    await checkForUpdates()
+                let due = last.addingTimeInterval(24 * 60 * 60).timeIntervalSinceNow
+                if due <= 0 {
+                    if scripts.contains(where: { !$0.edited }) { await checkForUpdates() } else { Store.write(Date(), Userscripts.checked) }
                 }
-                try? await Task.sleep(for: .seconds(60 * 60))
+                // Asleep, the Mac's clock runs on and this doesn't: an hour at most.
+                try? await Task.sleep(for: .seconds(max(60, min(due > 0 ? due : 60 * 60, 60 * 60))), tolerance: .seconds(10 * 60))
             }
         }
     }

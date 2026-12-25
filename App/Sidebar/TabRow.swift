@@ -82,21 +82,37 @@ final class TabRow: NSTableCellView {
         }
     }
 
+    /// What the row shows, so that only what's different is touched: every
+    /// row in sight hears of every switch between tabs.
+    private struct Shown: Equatable {
+        var title: String
+        var address: String?
+        var icon: ObjectIdentifier?
+        var isPopup, isLoading, isSelected, isPersist: Bool
+    }
+
+    private var shown: Shown?
+    private static let quiet = NSFont.systemFont(ofSize: 13), strong = NSFont.systemFont(ofSize: 13, weight: .medium)
+
     private func update(_ tab: Tab, selected: Bool) {
-        label.stringValue = tab.title.isEmpty ? (tab.url.map(AddressField.display) ?? "New Tab") : tab.title
-        label.font = .systemFont(ofSize: 13, weight: selected ? .medium : .regular)
-        label.textColor = selected ? .labelColor : .secondaryLabelColor
-        icon.set(Favicons.shared.icon(for: tab.url), popup: tab.isPopup)
-        if tab.isLoading {
-            spinner.startAnimation(nil)
-            icon.alphaValue = 0
-        } else {
-            spinner.stopAnimation(nil)
-            icon.alphaValue = 1
+        let image = Favicons.shared.icon(for: tab.url)
+        let new = Shown(title: tab.title.isEmpty ? (tab.url.map(AddressField.display) ?? "New Tab") : tab.title, address: tab.url?.absoluteString,
+                        icon: image.map(ObjectIdentifier.init), isPopup: tab.isPopup, isLoading: tab.isLoading, isSelected: selected, isPersist: tab.persist)
+        guard new != shown else { return }
+        let old = shown
+        shown = new
+        if old?.title != new.title { label.stringValue = new.title }
+        if old?.address != new.address { toolTip = new.address }
+        if old?.icon != new.icon || old?.isPopup != new.isPopup { icon.set(image, popup: new.isPopup) }
+        if old?.isLoading != new.isLoading {
+            if new.isLoading { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
+            icon.alphaValue = new.isLoading ? 0 : 1
         }
+        guard old?.isSelected != new.isSelected || old?.isPersist != new.isPersist else { return }
+        label.font = selected ? TabRow.strong : TabRow.quiet
+        label.textColor = selected ? .labelColor : .secondaryLabelColor
         isSelected = selected
-        isPersist = tab.persist
-        toolTip = tab.url?.absoluteString
+        isPersist = new.isPersist
         needsDisplay = true
     }
 

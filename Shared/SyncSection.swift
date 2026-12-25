@@ -10,18 +10,18 @@ struct SyncSection: View {
         Section("Sync") {
             AccountRow()
             if account.client != nil {
-                ForEach(Sync.Part.allCases, id: \.self) { part in
-                    Toggle(part.label, isOn: Binding(get: { Sync.shared.isOn(part) }, set: { on in
-                        Sync.shared.set(part, on: on)
-                        AccountSync.shared.run()
-                    }))
+                ForEach(Records.Part.allCases, id: \.self) { part in
+                    Toggle(part.label, isOn: Binding(get: { Records.shared.isOn(part) }, set: { Records.shared.set(part, on: $0) }))
                 }
+            }
+            if let trouble = Records.shared.trouble {
+                Label(trouble, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
             }
         }
     }
 }
 
-extension Sync.Part {
+extension Records.Part {
     var label: String {
         switch self {
         case .tabs: "Tabs"
@@ -35,6 +35,6 @@ extension Sync.Part {
 extension View {
     /// The aza account for whatever shows Settings: signing in is only ever from there.
     func azaAccount() -> some View {
-        azaUI(name: "Browser", icon: "B", appearance: nil, appID: AccountSync.appID, scopes: AccountSync.scopes, asksAtLaunch: false)
+        azaUI(AccountSync.app, icon: "B", asksAtLaunch: false)
     }
 }

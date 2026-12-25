@@ -69,7 +69,7 @@ extension SelfTest {
 
             let tabs: [Tab]
         }
-        let saved = (try? Data(contentsOf: Store.url("tabs.json"))).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
+        let saved = await Records.shared.kept("tabs").flatMap { try? JSONDecoder().decode(Saved.self, from: Data($0.utf8)) }
         check("the open tabs are saved, a Persist tab with its jar",
               jar != nil && saved?.tabs.contains { $0.url == kept && $0.jar == jar } == true && saved?.tabs.contains { $0.url == plain && $0.jar == nil } == true,
               "saved=\(saved?.tabs.map { "\($0.url.path) \($0.jar != nil)" } ?? [])")

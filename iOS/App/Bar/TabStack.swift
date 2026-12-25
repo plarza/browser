@@ -28,7 +28,7 @@ struct TabStack: View {
             .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
+        .barGlass(.circle)
         .animation(Move.animation(), value: current)
         .accessibilityLabel("Tabs")
     }

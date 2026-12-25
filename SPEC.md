@@ -9,6 +9,8 @@ BrowserKit/  Swift framework, shared by the Mac and the iPhone: tabs, sessions, 
              bangs, policy. Every rule below lives here or in the system WebKit configuration.
              Its API has no switches that weaken them. It also holds the tabs themselves (which
              are open, which is showing, what closing and reopening do), so a shell only draws.
+Libraries/   the Rust core (history, what syncs, bringing over an older version's files) and the aza
+             libraries, built into one Swift package
 App/         the Mac's thin AppKit shell: window, vertical tabs, address field, settings
 iOS/         the iPhone's shell (see iPhone)
 Tests/       the end-to-end self-test, compiled into the Mac's debug builds
@@ -27,7 +29,8 @@ release/     build, sign, notarize, publish to Forgejo
 - **Persist** (⌘I, or right-click › Persist Tab). The tab keeps its session through reloads and navigation. The tab turns a soft sky blue while it is on. Persist belongs to the tab, not the site. Turning it on moves the tab into a jar of its own on disk, taking its cookies and the current page's storage with it, so the tab and its session survive quitting Browser. Closing the tab, or turning Persist off, deletes that jar; jars nothing refers to are deleted at launch. Closing a Persist tab yourself (⌘W, its ✕, its menu, middle-click) asks first; a page or extension closing it doesn't.
 - **Popups.** A `window.open` popup, such as an OAuth or 3-D Secure window, shares its opener's session and dies with it. Links opened in a new tab (⌘-click, middle-click) start fresh.
 - **Closing a tab** destroys its session. Quitting the app destroys every session.
-- **Sleep.** A tab not shown for five minutes, or every tab not shown when the system runs short of memory, gives up its web process and keeps only its address and its picture; showing it again loads the address. A tab with a popup, a page playing sound, the camera or microphone on, or a load under way stays awake. Web processes start with their first load, not with their web view.
+- **Sleep.** A tab not shown for five minutes, or every tab not shown when the system runs short of memory, gives up its web process and keeps its address, its place and a small picture of the page, in memory only; showing it again shows the picture at once and loads the address under it. A tab with a popup, a page playing sound, the camera or microphone on, or a load under way stays awake. A tab has no web view until it has something to load, so a hundred tabs come back at launch for next to nothing. Web processes start with their first load, not with their web view.
+- **Typing goes to open tabs too.** What's typed in the address field offers up to two open tabs first, marked Open Tab, whose title or address has a word starting with each word typed. Going to one from a new tab closes the new tab.
 
 ## Whitelist
 
@@ -70,12 +73,13 @@ Browser uses Safari's user agent and WebKit's existing privacy protections. Fing
 
 ## Remembered on disk
 
-- **History:** each page's address, title, visit count, when it was last visited and its frecency, with no icons or page contents, in a SQLite file (`history.db`) whose deleted rows are overwritten. Frecency works as Firefox's does: each visit adds its weight (2 typed or picked in the address field, 1 a link, ¼ a reload, a tab reopened at launch, or a page that sent itself on by script) and the total halves every 30 days. History also keeps what was typed before picking a page from the list under the address field; each pick counts more, up to a limit, and fades by 2.5% a day, gone after about 90 days unused. It feeds the address field, looked up off the main thread: inline completion of a visited site's name (the most frecent), and a list of matching pages underneath, with pages picked before for what's typed first (at most half the list), then the rest by where the words match plus frecency. And **about://history** (⌘H): a page of its own, opened in a new tab, that searches every word across addresses and titles, removes entries one at a time, or clears everything. Removing a page or clearing History removes its picks too. Like about://settings and about://help, it is a native view in the tab, not a web page.
-- **Open tabs:** URLs, and for a Persist tab the id of its jar. They come back on the next launch: a Persist tab in its jar, every other tab in a fresh session. Until first shown, a reopened tab is titled from History, so no title is written anywhere else; a page not in History shows its host.
+- **History:** each page's address, title, visit count, when it was last visited and its frecency, with no icons or page contents. Frecency works as Firefox's does: each visit adds its weight (2 typed or picked in the address field, 1 a link, ¼ a reload, a tab reopened at launch, or a page that sent itself on by script) and the total halves every 30 days. History also keeps what was typed before picking a page from the list under the address field; each pick counts more, up to a limit, and fades by 2.5% a day, gone after about 90 days unused. All of it is read into memory at launch, so the address field answers inside the keystroke: inline completion of a visited site's name (the most frecent), and a list of matching pages underneath, with pages picked before for what's typed first (at most half the list), then the rest by where the words match plus frecency. ↓ in an empty new tab lists the sites it's likeliest to go to at this hour. And **about://history** (⌘H): a page of its own, opened in a new tab, under days, that searches every word across addresses and titles, removes entries one at a time, or clears everything. Removing a page or clearing History removes its picks too, and nothing of it is left in the store's files; a record's ID is a hash of its address, so what's left to stop an old device bringing it back doesn't name it. Like about://settings and about://help, it is a native view in the tab, not a web page.
+- **Open tabs:** URLs, and for a Persist tab the id of its jar. They come back on the next launch: a Persist tab in its jar, every other tab in a fresh session. Until first shown, a reopened tab has the title it was left with.
 - **Whitelist jars**, as described under Whitelist.
 - **Extension data.** Extensions' own storage, such as the Bitwarden vault, is kept.
 - **Userscripts:** each script's source, the @require and @resource files it fetched when installed, its switch, and the values it stored with GM_setValue.
 - Settings.
+- All of these are in one store, `Records` in Browser's folder. A part of it kept off syncing on this device is in `Apart`.
 - **Favicons** are read from the page's own `<link rel=icon>` through WebKit's isolated client world (invisible to the page) and fetched with no cookies. An icon is kept on disk, under a hashed name, only for a site already in History or on the whitelist, so it records nothing those don't. Removing a site from History removes its icon; clearing History clears them all. A kept icon is never fetched again.
 - **Downloads:** each file's name, where it was saved, its size and the site it came from, for about://downloads, until Clear Downloads.
 - Nothing else is written: no cache.
@@ -124,14 +128,16 @@ Settings is a page, **about://settings** (⌘,), with: where new tabs open (belo
 
 ## Sync
 
-Signing in with aza (from Settings only; Browser never asks) syncs through the person's aza node, encrypted so only their devices read it. The app ID is `browser.aza.network`; its server there only hands a Mac its sign-in, since a Mac has no aza app and signs in by scanning a QR code with the phone's. Every five minutes, at launch, and whenever the app comes to the front or leaves it:
+Signing in with aza (from Settings only; Browser never asks) syncs through the person's aza node, encrypted so only their devices read it. The app ID is `browser.aza.network`; its server there only hands a Mac its sign-in, since a Mac has no aza app and signs in by scanning a QR code with the phone's. Changes go as they're made and come in as they happen, over one quiet connection:
 
 - **Tabs**: each device's open tabs and its name. The other devices' show at the top of History. A device not heard from in 30 days is left out.
-- **History**: every page (count, last visit, frecency, title), what was typed before picking each, and the sites gone to on purpose. Two copies merge by taking the larger of each, so merging is the same in any order. A page removed, or History cleared, stays so on every device.
-- **Settings**: every setting, and the new tab picture. A setting changed on this device since the last sync stands over another device's.
-- **Userscripts**: each script with its stored values, and its removal. Changed here since the last sync stands.
+- **History**: every page, what was typed before picking each, and the sites gone to on purpose. Visits on two devices add up. A page removed, or History cleared, goes on every device.
+- **Settings**: each by itself, and the new tab picture. The later change stands.
+- **Userscripts**: each script, what it requires and each value it stored. The later change stands.
 
-Downloads stay on the device that saved them, and so do whitelisted sites' cookies and storage: WebKit can't move a site's storage. Signing out forgets what was synced; the switches stay.
+A part turned off stays as it is on this device and goes on by itself; turned on again, what changed here meanwhile joins what changed elsewhere. Signed in to another account, everything here goes along to it.
+
+Downloads stay on the device that saved them, and so do whitelisted sites' cookies and storage: WebKit can't move a site's storage. Signing out leaves everything here.
 
 ## Keyboard
 
@@ -188,7 +194,7 @@ The iPhone app is `iOS/`, a shell of its own on top of BrowserKit, which compile
 
 ### Pages
 
-- Back and forward are swipes from the screen's left and right edges, as in Safari. Going back, the page follows the finger off to the right, with a shadow, and the page before comes out from under it, moving a third as far. Going forward, the page after slides in over it. Letting go past a third of the way (counting the flick) finishes; the picture stays until the real page draws (see `Tab.view.hold`). Pull down to reload. There are no buttons.
+- Back and forward are swipes from the screen's left and right edges, as in Safari. Going back, the page follows the finger off to the right, with a shadow, and the page before comes out from under it, moving a third as far. Going forward, the page after slides in over it. Letting go past a third of the way (counting the flick) finishes; the picture stays until the real page draws (see `Tab.view.hold`). Pull down to reload. Both are buttons under the address too.
 - The page fills the screen and scrolls under the clock and the bar. WebKit is told what they cover, so a page's top starts below the clock and its end scrolls clear of the bar.
 - Browser's own pages (History, Downloads, Settings, Help) show in the tab as native screens. History's search field is at the top: along the bottom, the bar would cover it.
 - A tab with nowhere to go shows the new tab page: the picture, colour or blank chosen in Settings.
@@ -197,7 +203,7 @@ The iPhone app is `iOS/`, a shell of its own on top of BrowserKit, which compile
 ### Address sheet
 
 - Tapping the address bar (or New Tab) brings up a glass sheet from the bottom. What's behind steps back into a card above it: scaled to 92% from its top, 36 pt down, its corners rounded. Tapping the card, or pulling the sheet down, puts it away.
-- At the top of the sheet, the field, already focused, with the address selected to type over (New Tab: empty). Under it, pages from History (BrowserKit's completion, looked up as you type). If what's typed isn't an address, a last row searches for it. Nothing is fetched while typing. The list scrolls clear of the keyboard; the keyboard covers whatever is under it, and nothing moves out of its way.
+- At the top of the sheet, the field, already focused, with the address selected to type over (New Tab: empty). For a page, under it: Back, Forward, Reload, Find, Share and Copy, until something is typed. Under it, pages from History (BrowserKit's completion, looked up as you type). If what's typed isn't an address, a last row searches for it. Nothing is fetched while typing. The list scrolls clear of the keyboard; the keyboard covers whatever is under it, and nothing moves out of its way.
 - Typing more fills in the rest of the most frecent site, selected, as Safari does; deleting never fills back in. Picking a page tells History what was typed.
 - New Tab opens no tab until you go somewhere, so there are no blank tabs. What steps back behind the sheet becomes the new tab page (its picture or colour), and before anything is typed the list holds the sites you're likeliest to go to: frecency, lifted by where you go at this hour on this kind of day and from the site showing, leaving out sites already open.
 - The sheet sits on the keyboard, showing the field and three and a half rows above it; the card above shows the rest.
@@ -205,8 +211,9 @@ The iPhone app is `iOS/`, a shell of its own on top of BrowserKit, which compile
 ### Tab grid
 
 - Two columns of cards, in the order of the tabs: each a picture of the page, its favicon and title underneath (a tab never shown since launch: its icon and host instead), and an ✕ in its corner. Swiping a card sideways closes it. Long press: Persist, Close Tab. Cards fade out under the clock. Opening the grid scrolls it to the selected card.
+- The tab you came from has a ring, clear of its picture. ↶ in the bar brings back a closed tab, and is there only when there is one.
 - Closing a Persist tab yourself asks first: "Close “<title>”? Its cookies and site data will be deleted." A page closing one doesn't ask.
-- Along the bottom: Settings (…) and an address bar that opens a new tab. Closing the last tab leaves the empty grid ("No Tabs").
+- Along the bottom: Settings (…) and an address bar that opens a new tab. Closing the last tab leaves the sites you usually go to at this hour, as icons over the bar; "No Tabs" with no history yet.
 - Settings is a sheet with the Mac's settings: the search engine (a URL template field, with Google, DuckDuckGo, Brave, Startpage and Kagi to pick), appearance, where new tabs open, the new tab page (a picture from Photos or the default, a colour, or blank), the cookie whitelist, the filter lists (Update Now, Defaults), and links to History and Downloads. Removing a whitelisted domain asks, since its jar goes with it.
 
 ### Motion

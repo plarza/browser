@@ -61,18 +61,17 @@ public final class Browser {
             guard !Task.isCancelled, let self, let tab, self.selected !== tab, self.index(of: tab) != nil else { return }
             self.bedtimes[tab.id] = nil
             tab.sleep()
-            Browser.emptyProcessCache()
         }
     }
 
     private func sleepHidden() {
-        for tab in tabs where tab !== selected { tab.sleep() }
+        for tab in tabs where tab !== selected { tab.sleep(atOnce: true) }
         Browser.emptyProcessCache()
     }
 
     /// WebKit keeps the processes of pages it let go for a while, in case
     /// they're wanted again; a sleeping tab's is what was meant to go.
-    private static func emptyProcessCache() {
+    static func emptyProcessCache() {
         typealias Clear = @convention(c) (AnyObject, Selector) -> Void
         guard let pool = Engine.processPool, let (clear, name) = pool.privateMethod("_clearWebProcessCache", as: Clear.self) else { return }
         clear(pool, name)
@@ -85,16 +84,18 @@ public final class Browser {
     public func restore() {
         let session = Session.restore()
         for saved in session.tabs {
-            let tab = Tab(browser: self)
-            tab.restore(saved.url, kept: saved.jar)
+            // Its own again, unless it's open already.
+            let id = saved.id.flatMap { id in tabs.contains { $0.id == id } ? nil : id }
+            let tab = Tab(browser: self, id: id ?? UUID())
+            tab.restore(saved.url, title: saved.title ?? History.shared.title(for: saved.url), kept: saved.jar)
             tabs.append(tab)
             Extensions.shared.didOpen(tab)
         }
         // Jars nothing refers to are deleted, but only when what refers to
-        // them could be read: launched while the device is locked, Browser
-        // can't read its own files, and every jar would look like an orphan.
-        if Store.isReadable("settings.json"), Store.isReadable("tabs.json") {
-            Task { await Identity.removeOrphans(keeping: Set(session.tabs.compactMap(\.jar))) }
+        // them could be read: launched while the device is locked, or with a
+        // damaged store, every jar would look like an orphan.
+        if Records.shared.first.isWhole {
+            Task(priority: .utility) { await Identity.removeOrphans(keeping: Set(session.tabs.compactMap(\.jar))) }
         }
         if !tabs.isEmpty {
             select(tabs[min(max(session.selected, 0), tabs.count - 1)])
@@ -146,6 +147,8 @@ public final class Browser {
     public func select(_ tab: Tab) {
         guard index(of: tab) != nil else { return }
         let previous = selected
+        previous?.lastShown = .now
+        tab.lastShown = .now
         selected = tab
         bedtimes.removeValue(forKey: tab.id)?.cancel()
         if let previous, previous !== tab { schedule(previous) }
@@ -156,7 +159,7 @@ public final class Browser {
     /// Closes `tab` and destroys its session, without asking.
     public func close(_ tab: Tab) {
         guard let index = index(of: tab) else { return }
-        if let url = tab.url, !tab.isPopup { closed.append(url) }
+        if let url = tab.url, !tab.isPopup, !tab.isBlank { closed.append(url) }
         for popup in tab.popups { close(popup) }
         tab.close()
         bedtimes.removeValue(forKey: tab.id)?.cancel()
@@ -217,6 +220,41 @@ public final class Browser {
     }
 
     // MARK: Going places
+
+    /// Open tabs for what's been typed, to go to rather than load a page
+    /// twice: every word has to start a word of the title or address. Those
+    /// whose site starts with it come first, then the one looked at last.
+    public func openTabs(for typed: String, limit: Int = 2) -> [Tab] {
+        let words = typed.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        guard let first = words.first else { return [] }
+        var found: [(tab: Tab, starts: Bool)] = []
+        for tab in tabs where tab !== selected && !tab.isPopup {
+            guard let url = tab.url else { continue }
+            let address = History.bare(url.absoluteString).lowercased()
+            let text = Substring(" " + address + " " + tab.title.lowercased())
+            if words.allSatisfy({ Browser.startsAWord($0, in: text) }) { found.append((tab, address.hasPrefix(first))) }
+        }
+        return found.sorted { $0.starts != $1.starts ? $0.starts : $0.tab.lastShown > $1.tab.lastShown }.prefix(limit).map(\.tab)
+    }
+
+    private static func startsAWord(_ word: String, in text: Substring) -> Bool {
+        var rest = text
+        while let found = rest.range(of: word) {
+            if found.lowerBound == text.startIndex { return true }
+            let before = text[text.index(before: found.lowerBound)]
+            if !(before.isLetter || before.isNumber) { return true }
+            rest = rest[found.upperBound...]
+        }
+        return false
+    }
+
+    /// Goes to an open tab from the address field: a blank one it was typed
+    /// in has done its work, and goes.
+    public func switchTo(_ tab: Tab) {
+        let from = selected
+        select(tab)
+        if let from, from !== tab, from.isBlank { close(from) }
+    }
 
     /// What was typed (or pasted) into the address field: an address, a
     /// bang, one of Browser's own pages, or words for the search engine.

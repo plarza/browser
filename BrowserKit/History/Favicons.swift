@@ -59,17 +59,23 @@ public final class Favicons {
     /// Browser's own pages use the grey glyph on a transparent background.
     public static let browser: PlatformImage? = {
         #if os(macOS)
-        guard let glyph = NSImage(named: "B") else { return nil }
-        return NSImage(size: NSSize(width: 64, height: 64), flipped: false) { rect in
-            glyph.draw(in: rect)
-            NSColor(white: 0.56, alpha: 1).setFill()
-            rect.fill(using: .sourceAtop)
-            return true
-        }
+        return greyGlyph()
         #else
         return UIImage(named: "B")?.withTintColor(UIColor(white: 0.56, alpha: 1), renderingMode: .alwaysOriginal)
         #endif
     }()
+
+    #if os(macOS)
+    /// Drawn on whatever thread asks for it, so it can't be the main actor's.
+    private nonisolated static func greyGlyph() -> NSImage? {
+        NSImage(size: NSSize(width: 64, height: 64), flipped: false) { @Sendable rect in
+            NSImage(named: "B")?.draw(in: rect)
+            NSColor(white: 0.56, alpha: 1).setFill()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
+    }
+    #endif
 
     /// Where a host's icon is kept, if it is.
     public func file(for host: String) -> URL { FaviconFiles.file(for: host) }

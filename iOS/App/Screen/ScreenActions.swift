@@ -9,6 +9,8 @@ protocol ScreenActions: AnyObject {
     func show(_ tab: Tab)
     /// The address sheet comes up.
     func edit(_ target: AddressSheetTarget)
+    /// A page in a new tab.
+    func go(_ address: String)
     func showSettings()
     /// One of Browser's own pages, in a tab.
     func show(_ page: InternalPage)

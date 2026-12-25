@@ -1,4 +1,5 @@
 import UIKit
+import WebKit
 
 /// Behind the grid and the cards: Arc's and Safari's soft lavender.
 final class Backdrop: UIView {
@@ -105,5 +106,61 @@ final class Frost: UIVisualEffectView {
 
         @available(*, unavailable)
         required init?(coder: NSCoder) { fatalError() }
+    }
+}
+
+/// Under the bar, over the page: the page's own ground, coming in where the
+/// bar begins, so no words read through the glass or between its buttons.
+/// It lies only where the page has been told it's covered: scrolled to its
+/// end, or with buttons fixed along its bottom, a page clears it.
+final class PageFloor: UIView {
+    override class var layerClass: AnyClass { CAGradientLayer.self }
+    private var watching: NSKeyValueObservation?
+    private weak var webView: WKWebView?
+    /// How far the ground takes to come in.
+    private static let fade: CGFloat = 16
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        isHidden = true
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (floor: PageFloor, _) in floor.colour() }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Shrunk to the site's name, the bar leaves more of the page to see.
+    var isLow = false {
+        didSet { if isLow != oldValue { UIView.animate(springDuration: Move.duration, bounce: Move.bounce) { self.place() } } }
+    }
+
+    /// The page it lies over; nil for none.
+    func watch(_ page: WKWebView?) {
+        isHidden = page == nil
+        guard page !== webView else { return }
+        webView = page
+        watching = page?.observe(\.underPageBackgroundColor) { [weak self] _, _ in MainActor.assumeIsolated { self?.colour() } }
+        colour()
+    }
+
+    private func colour() {
+        let ground = (webView?.underPageBackgroundColor ?? .systemBackground).resolvedColor(with: traitCollection)
+        (layer as! CAGradientLayer).colors = [0, 0.96, 0.96].map { ground.withAlphaComponent($0).cgColor }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        place()
+        CATransaction.commit()
+    }
+
+    private func place() {
+        guard bounds.height > 0 else { return }
+        let top = isLow ? Look.barHeight - 46 : 0
+        (layer as! CAGradientLayer).locations = [top, top + PageFloor.fade, bounds.height].map { NSNumber(value: $0 / bounds.height) }
     }
 }
