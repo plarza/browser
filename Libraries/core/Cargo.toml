@@ -1,0 +1,35 @@
+[package]
+name = "browser-core"
+description = "Browser's records: history and what the address field makes of it, what syncs, and what an older version left"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["staticlib", "cdylib"]
+
+[features]
+# What the apps call, through UniFFI. Tests run without it.
+default = ["swift"]
+swift = ["dep:aza-store-swift", "dep:aza-swift", "dep:aza-sync-swift", "dep:uniffi"]
+
+[dependencies]
+# The store and aza are the copies aza-sync builds against: two copies would be two SQLites.
+aza-store = { path = "../.deps/sync/.deps/store/crates/store" }
+aza-sync = { path = "../.deps/sync/crates/sync" }
+aza-store-swift = { path = "../.deps/sync/.deps/store/crates/swift", optional = true }
+aza-swift = { path = "../.deps/sync/.deps/protocol/crates/aza-swift", optional = true }
+aza-sync-swift = { path = "../.deps/sync/crates/swift", default-features = false, optional = true }
+# What the old version synced was compressed with Apple's LZFSE.
+lzfse_rust = "0.2"
+memchr = "2"
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+thiserror = "2"
+tokio = { version = "1", features = ["rt", "sync", "time"] }
+uniffi = { version = "0.33", features = ["tokio"], optional = true }
+
+[dev-dependencies]
+aza-sync = { path = "../.deps/sync/crates/sync", features = ["fake"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

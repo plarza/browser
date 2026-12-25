@@ -1,0 +1,11 @@
+# What Browser needs from Rust, in one library: aza-sync, aza-store, AzaKit, and what an older version left (core/src/import).
+[workspace]
+resolver = "3"
+members = ["core", "xtask"]
+exclude = [".deps"]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false

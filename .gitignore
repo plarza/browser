@@ -4,3 +4,9 @@ build/
 *.xcuserstate
 Browser.xcodeproj/
 server/target/
+/Libraries/target/
+/Libraries/target-build.log
+/Libraries/.deps/
+/Libraries/Apple/
+server/.deps/
+*.log
