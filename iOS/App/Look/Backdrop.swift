@@ -109,21 +109,20 @@ final class Frost: UIVisualEffectView {
     }
 }
 
-/// Under the bar, over the page: the page's own ground, coming in where the
-/// bar begins, so no words read through the glass or between its buttons.
-/// It lies only where the page has been told it's covered: scrolled to its
-/// end, or with buttons fixed along its bottom, a page clears it.
+/// Under the bar, over the page: the page's own ground, coming in just above
+/// the bar, so no words read through the glass or between its buttons. At
+/// the page's end, where what's last comes to rest clear of the bar, it
+/// keeps to the bar's own height and lies over nothing.
 final class PageFloor: UIView {
     override class var layerClass: AnyClass { CAGradientLayer.self }
-    private var watching: NSKeyValueObservation?
+    private var watching: [NSKeyValueObservation] = []
     private weak var webView: WKWebView?
     /// How far the ground takes to come in.
-    private static let fade: CGFloat = 16
+    static let fade: CGFloat = 24
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
-        autoresizingMask = [.flexibleWidth, .flexibleHeight]
         isHidden = true
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (floor: PageFloor, _) in floor.colour() }
     }
@@ -136,18 +135,31 @@ final class PageFloor: UIView {
         didSet { if isLow != oldValue { UIView.animate(springDuration: Move.duration, bounce: Move.bounce) { self.place() } } }
     }
 
+    /// The page is scrolled to its end.
+    var isAtEnd = false {
+        didSet { if isAtEnd != oldValue { UIView.animate(springDuration: Move.duration, bounce: Move.bounce) { self.place() } } }
+    }
+
     /// The page it lies over; nil for none.
     func watch(_ page: WKWebView?) {
         isHidden = page == nil
         guard page !== webView else { return }
         webView = page
-        watching = page?.observe(\.underPageBackgroundColor) { [weak self] _, _ in MainActor.assumeIsolated { self?.colour() } }
+        watching = [
+            page?.observe(\.underPageBackgroundColor) { [weak self] _, _ in MainActor.assumeIsolated { self?.colour() } },
+            page?.scrollView.observe(\.contentOffset, options: .initial) { [weak self] _, _ in MainActor.assumeIsolated { self?.scrolled() } },
+        ].compactMap(\.self)
         colour()
+    }
+
+    private func scrolled() {
+        guard let scroll = webView?.scrollView else { return }
+        isAtEnd = scroll.contentOffset.y + scroll.bounds.height - scroll.contentInset.bottom >= scroll.contentSize.height - PageFloor.fade
     }
 
     private func colour() {
         let ground = (webView?.underPageBackgroundColor ?? .systemBackground).resolvedColor(with: traitCollection)
-        (layer as! CAGradientLayer).colors = [0, 0.96, 0.96].map { ground.withAlphaComponent($0).cgColor }
+        (layer as! CAGradientLayer).colors = [0, 1, 1].map { ground.withAlphaComponent($0).cgColor }
     }
 
     override func layoutSubviews() {
@@ -160,7 +172,8 @@ final class PageFloor: UIView {
 
     private func place() {
         guard bounds.height > 0 else { return }
-        let top = isLow ? Look.barHeight - 46 : 0
-        (layer as! CAGradientLayer).locations = [top, top + PageFloor.fade, bounds.height].map { NSNumber(value: $0 / bounds.height) }
+        // `fade` of it stands above the bar's own height.
+        let solid = PageFloor.fade + (isLow ? Look.barHeight - 40 : 2), top = isAtEnd ? max(PageFloor.fade, solid - 4) : solid - PageFloor.fade
+        (layer as! CAGradientLayer).locations = [top, solid, bounds.height].map { NSNumber(value: $0 / bounds.height) }
     }
 }

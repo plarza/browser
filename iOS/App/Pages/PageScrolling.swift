@@ -51,6 +51,7 @@ final class PageScrolling {
         }
         moved()
         let y = scroll.contentOffset.y
+        scroll.refreshControl?.alpha = y < -max(scroll.adjustedContentInset.top, top) - 4 ? 1 : 0
         guard scroll.isTracking || scroll.isDecelerating else {
             mark = y
             return

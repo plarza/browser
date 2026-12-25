@@ -102,6 +102,7 @@ final class ScreenController: UIViewController, ScreenActions {
         let height = Look.barHeight + view.safeAreaInsets.bottom
         barHolder.bounds = CGRect(x: 0, y: 0, width: view.bounds.width, height: height)
         barHolder.center = CGPoint(x: view.bounds.midX, y: view.bounds.maxY - height / 2)
+        floor.frame = CGRect(x: 0, y: -PageFloor.fade, width: view.bounds.width, height: height + PageFloor.fade)
     }
 
     override func didReceiveMemoryWarning() {

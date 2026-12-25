@@ -262,6 +262,8 @@ final class PagesController: UIViewController {
             guard let self, let refresh, let webView else { return }
             reload(webView, pulledBy: refresh)
         }, for: .valueChanged)
+        // Behind the clock's frost it would show in the page's picture: only a pull brings it out.
+        refresh.alpha = 0
         webView.scrollView.refreshControl = refresh
         inset(webView)
     }

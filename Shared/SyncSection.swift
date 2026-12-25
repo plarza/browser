@@ -9,6 +9,10 @@ struct SyncSection: View {
     var body: some View {
         Section("Sync") {
             AccountRow()
+                #if os(iOS)
+                // It's a card of its own.
+                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                #endif
             if account.client != nil {
                 ForEach(Records.Part.allCases, id: \.self) { part in
                     Toggle(part.label, isOn: Binding(get: { Records.shared.isOn(part) }, set: { Records.shared.set(part, on: $0) }))

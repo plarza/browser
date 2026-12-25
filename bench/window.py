@@ -55,7 +55,7 @@ def launch(app, folder, timed=True):
     exe = pathlib.Path(app) / "Contents/MacOS/Browser"; log = work / "times.txt"; log.unlink(missing_ok=True)
     args = " ".join(f"'{x}'" for x in ["-browserStore", folder, "-browserBenchWindow", log])
     # In a session of its own, so its web processes answer to it and not to this terminal.
-    p = subprocess.Popen(["bash", "-c", f"source {quiet}; quiet '{app}'; DYLD_INSERT_LIBRARIES=$QUIET exec '{exe}' {args} >/dev/null 2>&1"], start_new_session=True)
+    p = subprocess.Popen(["bash", "-c", f"source {quiet}; quiet '{app}'; QUIET_MEASURE=1 DYLD_INSERT_LIBRARIES=$QUIET exec '{exe}' {args} >/dev/null 2>&1"], start_new_session=True)
     check = subprocess.run(["bash", "-c", f"source {quiet}; sleep 0.3; quiet_check {p.pid}"], capture_output=True, text=True)
     if check.returncode: sys.exit(check.stdout + check.stderr)
     end = time.time() + 150

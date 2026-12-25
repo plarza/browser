@@ -46,10 +46,9 @@ struct SettingsForm: View {
                             Button {
                                 preferences.settings.searchTemplate = engine.template
                             } label: {
-                                Label {
-                                    Text(engine.name)
-                                } icon: {
+                                HStack(spacing: 7) {
                                     EngineIcon(engine: engine)
+                                    Text(engine.name).foregroundStyle(.primary)
                                 }
                             }
                             .buttonStyle(.bordered)

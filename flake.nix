@@ -3,7 +3,6 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    crane.url = "github:ipetkov/crane/v0.24.0";
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -19,7 +18,6 @@
     {
       self,
       nixpkgs,
-      crane,
       rust-overlay,
       forge,
     }:
@@ -29,30 +27,47 @@
         inherit system;
         overlays = [ rust-overlay.overlays.default forge.overlays.toolchain ];
       };
-      craneLib = (crane.mkLib pkgs).overrideToolchain (
-        pkgs.forgeToolchain (pkgs.rust-bin.fromRustupToolchainFile ./server/rust-toolchain.toml)
+      inherit (pkgs) lib;
+      toolchain = pkgs.forgeToolchain (pkgs.rust-bin.fromRustupToolchainFile ./server/rust-toolchain.toml);
+      platform = pkgs.makeRustPlatform {
+        cargo = toolchain;
+        rustc = toolchain;
+      };
+      # Our own libraries at the commits server/deps.lock pins, laid out as server/deps.sh does.
+      deps = pkgs.runCommand "browser-server-deps" { } (
+        "mkdir $out\n"
+        + lib.concatMapStrings (
+          line:
+          let
+            p = lib.splitString " " line;
+            name = builtins.head p;
+            to = if name == "store" || name == "protocol" then "server/.deps/${name}" else name;
+            from = builtins.fetchGit {
+              url = "https://git.aza.network/aza/${name}";
+              rev = builtins.elemAt p 1;
+              allRefs = true;
+            };
+          in
+          "mkdir -p $out/${to}; cp -r --no-preserve=mode ${from}/. $out/${to}/\n"
+        ) (lib.filter (l: l != "") (lib.splitString "\n" (builtins.readFile ./server/deps.lock)))
       );
-      args = {
+      browser-server = platform.buildRustPackage {
         pname = "browser-server";
         version = "2.0.0";
-        src = craneLib.cleanCargoSource ./server;
-        strictDeps = true;
+        src = lib.fileset.toSource {
+          root = ./server;
+          fileset = lib.fileset.unions [
+            ./server/Cargo.toml
+            ./server/Cargo.lock
+            ./server/src
+          ];
+        };
+        cargoLock.lockFile = ./server/Cargo.lock;
+        postUnpack = "ln -s ${deps} $sourceRoot/.deps";
         doCheck = false;
-        cargoExtraArgs = "--locked";
-        nativeBuildInputs = [
-          pkgs.cmake
-          pkgs.perl
-          pkgs.rustPlatform.bindgenHook
-        ];
         CARGO_BUILD_RUSTFLAGS = "-C target-cpu=x86-64-v3";
+        meta.mainProgram = "browser-server";
       };
-      browser-server = craneLib.buildPackage (
-        args
-        // {
-          cargoArtifacts = craneLib.buildDepsOnly args;
-          meta.mainProgram = "browser-server";
-        }
-      );
     in
     {
       packages.${system} = {

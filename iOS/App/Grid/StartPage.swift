@@ -51,8 +51,18 @@ private struct StartSite: View {
     let site: History.Visit
     let action: () -> Void
 
+    /// A site's name in the room under an icon: without the ending every site has.
+    private static func name(_ host: String) -> String {
+        var parts = host.split(separator: ".").map(String.init)
+        guard parts.count > 1, Int(parts.last!) == nil else { return host }
+        parts.removeLast()
+        // example.co.uk, example.com.au
+        if parts.count > 1, ["co", "com", "net", "org", "gov", "edu", "ac"].contains(parts.last!) { parts.removeLast() }
+        return parts.joined(separator: ".")
+    }
+
     var body: some View {
-        let url = URL(string: site.url), name = Look.site(url?.host)
+        let url = URL(string: site.url), name = Self.name(Look.site(url?.host))
         Button(action: action) {
             VStack(spacing: 8) {
                 Group {
@@ -65,7 +75,7 @@ private struct StartSite: View {
                 }
                 .frame(width: 32, height: 32).frame(width: 60, height: 60)
                 .background(Color(.systemBackground).opacity(0.7), in: .rect(cornerRadius: 17, style: .continuous))
-                Text(name).font(.caption.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                Text(name).font(.caption.weight(.medium)).lineLimit(1)
             }
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .frame(maxWidth: 88).contentShape(.rect)
