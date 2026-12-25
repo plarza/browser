@@ -29,13 +29,17 @@ extension Tab {
               let (find, name) = webView.privateMethod("_findString:options:maxCount:", as: Find.self)
         else { return }
         finder.tab = self
+        finder.wanted = text
         delegate(webView, setDelegate, finder)
         find(webView, name, text as NSString, Tab.options | (backwards ? Tab.backwards : 0), 1000)
     }
 
     public func hideFind() {
         typealias Hide = @convention(c) (AnyObject, Selector) -> Void
-        if hasWebView, found != nil, let (hide, name) = webView.privateMethod("_hideFindUI", as: Hide.self) { hide(webView, name) }
+        // An answer still on its way is to a question nobody asks any more.
+        let asked = finder.wanted != nil
+        finder.wanted = nil
+        if hasWebView, asked, let (hide, name) = webView.privateMethod("_hideFindUI", as: Hide.self) { hide(webView, name) }
         if found != nil { found = nil }
     }
 }
@@ -43,14 +47,18 @@ extension Tab {
 /// WebKit's find delegate (`_WKFindDelegate`).
 final class FindReporter: NSObject {
     weak var tab: Tab?
+    /// What's being looked for now; nil once Find is put away.
+    var wanted: String?
 
     @objc(_webView:didFindMatches:forString:withMatchIndex:)
     func didFind(_ webView: WKWebView, matches: UInt, string: String, index: Int) {
+        guard string == wanted else { return }
         tab?.found = Tab.Found(matches: Int(matches), current: index >= 0 ? index : nil)
     }
 
     @objc(_webView:didFailToFindString:)
     func didFail(_ webView: WKWebView, string: String) {
+        guard string == wanted else { return }
         tab?.found = Tab.Found(matches: 0)
     }
 }
