@@ -12,7 +12,7 @@ packages:
   # Sign in with aza, and the account row in Settings. Unpacked by Libraries/deps.sh until it's published.
   AzaUI: { path: Libraries/.deps/ui }
   # The list history is drawn with.
-  AzaList: { path: Libraries/.deps/list }
+  AzaList: { path: Libraries/.deps/ui/list }
   # `mise run libraries`: Browser's own core, aza-sync, aza-store and AzaKit in one library. The
   # folder's name makes it AzaUI's AzaKit too.
   Libraries: { path: Libraries/Apple/protocol }

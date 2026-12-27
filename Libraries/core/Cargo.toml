@@ -16,11 +16,11 @@ swift = ["dep:aza-store-swift", "dep:aza-swift", "dep:aza-sync-swift", "dep:unif
 
 [dependencies]
 # The store and aza are the copies aza-sync builds against: two copies would be two SQLites.
-aza-store = { path = "../.deps/sync/.deps/store/crates/store" }
-aza-sync = { path = "../.deps/sync/crates/sync" }
-aza-store-swift = { path = "../.deps/sync/.deps/store/crates/swift", optional = true }
-aza-swift = { path = "../.deps/sync/.deps/protocol/crates/aza-swift", optional = true }
-aza-sync-swift = { path = "../.deps/sync/crates/swift", default-features = false, optional = true }
+aza-store = { path = "../.deps/protocol/store/crates/store" }
+aza-sync = { path = "../.deps/protocol/sync/crates/sync" }
+aza-store-swift = { path = "../.deps/protocol/store/crates/swift", optional = true }
+aza-swift = { path = "../.deps/protocol/crates/aza-swift", optional = true }
+aza-sync-swift = { path = "../.deps/protocol/sync/crates/swift", default-features = false, optional = true }
 # What the old version synced was compressed with Apple's LZFSE.
 lzfse_rust = "0.2"
 memchr = "2"
@@ -31,5 +31,5 @@ tokio = { version = "1", features = ["rt", "sync", "time"] }
 uniffi = { version = "0.33", features = ["tokio"], optional = true }
 
 [dev-dependencies]
-aza-sync = { path = "../.deps/sync/crates/sync", features = ["fake"] }
+aza-sync = { path = "../.deps/protocol/sync/crates/sync", features = ["fake"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
