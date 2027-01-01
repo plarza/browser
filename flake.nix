@@ -42,7 +42,7 @@
             p = lib.splitString " " line;
             name = builtins.head p;
             from = builtins.fetchGit {
-              url = "https://git.aza.network/aza/${name}";
+              url = "https://git.aza.network/aza/std";
               rev = builtins.elemAt p 1;
               allRefs = true;
             };

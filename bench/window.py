@@ -9,7 +9,7 @@ one brings them over in a launch of its own first, untimed. Every launch goes th
 import argparse, ctypes, http.server, json, os, pathlib, random, shutil, sqlite3, statistics as st, subprocess, sys, tempfile, threading, time
 ap = argparse.ArgumentParser(); ap.add_argument("before"); ap.add_argument("after"); ap.add_argument("out")
 ap.add_argument("--runs", type=int, default=5); ap.add_argument("--pages", type=int, default=20000); a = ap.parse_args()
-here = pathlib.Path(__file__).resolve().parent; quiet = pathlib.Path.home() / "aza/ui/Gallery/scripts/quiet/quiet.sh"
+here = pathlib.Path(__file__).resolve().parent; quiet = pathlib.Path.home() / "aza/std/Gallery/scripts/quiet/quiet.sh"
 work = pathlib.Path(tempfile.mkdtemp(prefix="browser-window-", dir=here.parent / "build"))
 
 class Site(http.server.SimpleHTTPRequestHandler):
